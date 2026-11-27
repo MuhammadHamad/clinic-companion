@@ -249,7 +249,7 @@ export function useAppointments() {
         throw error;
       }
 
-      // If this appointment completion converts a temporary customer (lead), promote them to active.
+      // If this appointment completion converts a temporary patient (lead), promote them to active.
       if (status === 'completed' && patientId) {
         try {
           let effectiveStatus = patientStatus;
@@ -279,7 +279,7 @@ export function useAppointments() {
             );
           }
         } catch (e: any) {
-          logger.error('Failed to promote lead customer after appointment completion:', e);
+          logger.error('Failed to promote lead patient after appointment completion:', e);
         }
       }
 

@@ -28,9 +28,9 @@ export function DuplicatePatientDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Possible Duplicate Customer</DialogTitle>
+          <DialogTitle>Possible Duplicate Patient</DialogTitle>
           <DialogDescription>
-            A customer with this phone number already exists in the system.
+            A patient with this phone number already exists in the system.
           </DialogDescription>
         </DialogHeader>
 
@@ -41,7 +41,7 @@ export function DuplicatePatientDialog({
             </p>
             <p className="text-sm text-muted-foreground">{duplicatePatient.phone}</p>
             <p className="text-sm text-muted-foreground">
-              Customer #{duplicatePatient.patient_number}
+              Patient #{duplicatePatient.patient_number}
             </p>
           </div>
         )}

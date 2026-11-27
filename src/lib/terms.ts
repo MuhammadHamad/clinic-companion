@@ -1,10 +1,10 @@
 /**
- * The app's word for the people a clinic treats. The older screens say "Customer"; change it here
- * and every screen that uses these follows.
+ * The app's word for the people a clinic treats. Decided 27 Nov 2026: "Patient", not "Customer".
+ * The newer screens read the word from here; the older ones have it written in place.
  */
 export const TERMS = {
-  person: 'Customer',
-  people: 'Customers',
-  personLower: 'customer',
-  peopleLower: 'customers',
+  person: 'Patient',
+  people: 'Patients',
+  personLower: 'patient',
+  peopleLower: 'patients',
 } as const;

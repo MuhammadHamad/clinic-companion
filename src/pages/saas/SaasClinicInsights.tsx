@@ -125,7 +125,7 @@ function SaasClinicInsights() {
         nextWarnings.push('Clinic info unavailable (missing table or permission).');
       }
 
-      if (customersRes.error) nextWarnings.push('Customers count unavailable (permission restricted by RLS).');
+      if (customersRes.error) nextWarnings.push('Patients count unavailable (permission restricted by RLS).');
       if (invoicesRes.error) nextWarnings.push('Invoices count unavailable (permission restricted by RLS).');
       if (usersRes.error) nextWarnings.push('Staff count unavailable (permission restricted by RLS).');
       if (revenueRes.error) nextWarnings.push('Revenue unavailable (permission restricted by RLS).');
@@ -152,7 +152,7 @@ function SaasClinicInsights() {
       if (!topCustomersRes.error) {
         nextTopCustomers = (topCustomersRes.data || []) as any;
       } else {
-        nextWarnings.push('Top outstanding customers unavailable (permission restricted by RLS).');
+        nextWarnings.push('Top outstanding patients unavailable (permission restricted by RLS).');
       }
 
       const rolesRes = await supabase
@@ -230,7 +230,7 @@ function SaasClinicInsights() {
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Customers</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Patients</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{kpi.customers ?? '—'}</div>
@@ -277,13 +277,13 @@ function SaasClinicInsights() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Top Outstanding Customers</CardTitle>
+              <CardTitle className="text-base">Top Outstanding Patients</CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Customer</TableHead>
+                    <TableHead>Patient</TableHead>
                     <TableHead className="text-right">Balance</TableHead>
                   </TableRow>
                 </TableHeader>

@@ -72,13 +72,13 @@ export default function Patients() {
   const { activeClinicId } = useTenant();
   const location = useLocation();
   const navigate = useNavigate();
-  // Search, filter and page as they were when a customer's page was opened from this list.
+  // Search, filter and page as they were when a patient's page was opened from this list.
   const [restoredList] = useState(readListState);
   const [searchInput, setSearchInput] = useState(restoredList?.q ?? '');
   const [searchQuery, setSearchQuery] = useState(restoredList?.q ?? '');
   const [statusFilter, setStatusFilter] = useState<string>(restoredList?.status ?? 'all');
   const [isFormOpen, setIsFormOpen] = useState(false);
-  // The customer being edited. Viewing a customer happens on their own page (PatientDetail).
+  // The patient being edited. Viewing a patient happens on their own page (PatientDetail).
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [editingPatientId, setEditingPatientId] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
@@ -350,8 +350,8 @@ export default function Patients() {
     setIsFormOpen(true);
   };
 
-  // A customer has a page of their own. Remember where the list was, so coming back lands on the same search and page.
-  const openCustomerPage = (patient: Patient) => {
+  // A patient has a page of their own. Remember where the list was, so coming back lands on the same search and page.
+  const openPatientPage = (patient: Patient) => {
     try {
       sessionStorage.setItem(LIST_STATE_KEY, JSON.stringify({ q: searchInput, status: statusFilter, page: currentPage }));
     } catch {
@@ -360,7 +360,7 @@ export default function Patients() {
     navigate(`/patients/${patient.id}`);
   };
 
-  // Old links opened the customer in a pop-up on this page (?viewPatientId=...). Send them to the customer's page.
+  // Old links opened the patient in a pop-up on this page (?viewPatientId=...). Send them to the patient's page.
   useEffect(() => {
     const viewPatientId = new URLSearchParams(location.search).get('viewPatientId');
     if (viewPatientId) navigate(`/patients/${viewPatientId}`, { replace: true });
@@ -379,8 +379,8 @@ export default function Patients() {
 
     if (result.success) {
       toast({
-        title: 'Customer Archived',
-        description: 'The customer record has been archived successfully.',
+        title: 'Patient Archived',
+        description: 'The patient record has been archived successfully.',
       });
       fetchPatientsPage({ page: currentPage, pageSize, searchQuery, statusFilter });
       refreshPatientsStats();
@@ -390,7 +390,7 @@ export default function Patients() {
     } else {
       toast({
         title: 'Error',
-        description: result.error || 'Failed to archive customer',
+        description: result.error || 'Failed to archive patient',
         variant: 'destructive',
       });
     }
@@ -411,8 +411,8 @@ export default function Patients() {
     
     if (result.success) {
       toast({
-        title: 'Customer Restored',
-        description: 'The customer has been restored to active status.',
+        title: 'Patient Restored',
+        description: 'The patient has been restored to active status.',
       });
       fetchPatientsPage({ page: currentPage, pageSize, searchQuery, statusFilter });
       refreshPatientsStats();
@@ -422,7 +422,7 @@ export default function Patients() {
     } else {
       toast({
         title: 'Error',
-        description: result.error || 'Failed to restore customer',
+        description: result.error || 'Failed to restore patient',
         variant: 'destructive',
       });
     }
@@ -441,7 +441,7 @@ export default function Patients() {
     if (result.success) {
       setIsFormOpen(false);
       toast({
-        title: 'Customer Created',
+        title: 'Patient Created',
         description: `${formData.first_name} ${formData.last_name} has been registered successfully`,
       });
       fetchPatientsPage({ page: 1, pageSize, searchQuery, statusFilter });
@@ -450,7 +450,7 @@ export default function Patients() {
     } else {
       toast({
         title: 'Error',
-        description: result.error || 'Failed to create customer',
+        description: result.error || 'Failed to create patient',
         variant: 'destructive',
       });
     }
@@ -511,7 +511,7 @@ export default function Patients() {
       } else {
         const patientIdToUpdate = editingPatientId || selectedPatient?.id;
         if (!patientIdToUpdate) {
-          toast({ title: 'Error', description: 'No customer selected to update', variant: 'destructive' });
+          toast({ title: 'Error', description: 'No patient selected to update', variant: 'destructive' });
           return;
         }
 
@@ -523,13 +523,13 @@ export default function Patients() {
         if (result.success) {
           setIsFormOpen(false);
           setEditingPatientId(null);
-          toast({ title: 'Customer Updated', description: 'Customer information has been updated successfully' });
+          toast({ title: 'Patient Updated', description: 'Patient information has been updated successfully' });
           if (result.data) {
             setSelectedPatient((prev) => (prev && prev.id === result.data!.id ? result.data! : prev));
           }
           fetchPatientsPage({ page: currentPage, pageSize, searchQuery, statusFilter });
         } else {
-          toast({ title: 'Error', description: result.error || 'Failed to update customer', variant: 'destructive' });
+          toast({ title: 'Error', description: result.error || 'Failed to update patient', variant: 'destructive' });
         }
       }
     } catch (err: any) {
@@ -543,7 +543,7 @@ export default function Patients() {
   if (!hasLoadedPageOnce && isPageLoading && currentPagePatients.length === 0) {
     return (
       <div className="min-h-screen">
-        <Header title="Customers" subtitle="Manage your customer records" />
+        <Header title="Patients" subtitle="Manage your patient records" />
         <div className="p-6 space-y-6">
           <div className="flex gap-4 justify-between">
             <Skeleton className="h-10 w-80" />
@@ -562,7 +562,7 @@ export default function Patients() {
   return (
     <TooltipProvider>
       <div className="min-h-screen">
-        <Header title="Customers" subtitle="Manage your customer records" />
+        <Header title="Patients" subtitle="Manage your patient records" />
       
       <div className="p-4 sm:p-6 space-y-6 animate-fade-in">
         <PatientStatsCards
@@ -578,7 +578,7 @@ export default function Patients() {
             <div className="patients-search relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name, phone, or customer #..."
+                placeholder="Search by name, phone, or patient #..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 className="pl-9"
@@ -605,7 +605,7 @@ export default function Patients() {
           </div>
           <Button onClick={openCreateForm} className="w-full sm:w-auto">
             <Plus className="h-4 w-4 mr-2" />
-            Add Customer
+            Add Patient
           </Button>
         </div>
 
@@ -640,7 +640,7 @@ export default function Patients() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/50">
-                  <TableHead className="font-semibold whitespace-nowrap">Customer #</TableHead>
+                  <TableHead className="font-semibold whitespace-nowrap">Patient #</TableHead>
                   <TableHead className="font-semibold whitespace-nowrap">Name</TableHead>
                   <TableHead className="font-semibold whitespace-nowrap">Age</TableHead>
                   <TableHead className="font-semibold whitespace-nowrap">Phone</TableHead>
@@ -654,7 +654,7 @@ export default function Patients() {
               {currentPagePatients.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
-                    {totalPatients === 0 ? 'No customers found' : 'No customers on this page'}
+                    {totalPatients === 0 ? 'No patients found' : 'No patients on this page'}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -668,7 +668,7 @@ export default function Patients() {
                       <TableCell className="font-medium text-primary">{patient.patient_number}</TableCell>
                       <TableCell>
                         <button 
-                          onClick={() => openCustomerPage(patient)}
+                          onClick={() => openPatientPage(patient)}
                           className="font-medium text-primary hover:underline text-left"
                         >
                           {patient.first_name} {patient.last_name}
@@ -707,7 +707,7 @@ export default function Patients() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => openCustomerPage(patient)}
+                                onClick={() => openPatientPage(patient)}
                               >
                                 <Eye className="h-4 w-4" />
                               </Button>

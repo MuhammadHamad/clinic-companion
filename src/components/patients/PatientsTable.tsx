@@ -55,7 +55,7 @@ export function PatientsTable({
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/50">
-              <TableHead className="font-semibold whitespace-nowrap">Customer #</TableHead>
+              <TableHead className="font-semibold whitespace-nowrap">Patient #</TableHead>
               <TableHead className="font-semibold whitespace-nowrap">Name</TableHead>
               <TableHead className="font-semibold whitespace-nowrap">Age</TableHead>
               <TableHead className="font-semibold whitespace-nowrap">Phone</TableHead>
@@ -69,7 +69,7 @@ export function PatientsTable({
             {patients.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
-                  {totalPatients === 0 ? 'No customers found' : 'No customers on this page'}
+                  {totalPatients === 0 ? 'No patients found' : 'No patients on this page'}
                 </TableCell>
               </TableRow>
             ) : (

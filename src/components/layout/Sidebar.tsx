@@ -33,7 +33,7 @@ const usersUiEnabled = import.meta.env.VITE_ENABLE_USERS_UI === 'true';
 
 const navigation: NavItem[] = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Customers', href: '/patients', icon: Users },
+  { name: 'Patients', href: '/patients', icon: Users },
   { name: 'Appointments', href: '/appointments', icon: CalendarDays },
   ...(usersUiEnabled ? [{ name: 'Users', href: '/users', icon: Users, allowedRoles: ['admin'] } as NavItem] : []),
   { name: 'Inventory', href: '/inventory', icon: Package, allowedRoles: ['admin'] },

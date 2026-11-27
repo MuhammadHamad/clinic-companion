@@ -36,11 +36,11 @@ export function RestorePatientDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Restore Customer</AlertDialogTitle>
+          <AlertDialogTitle>Restore Patient</AlertDialogTitle>
           <AlertDialogDescription>
             {patient
-              ? `Are you sure you want to restore customer ${patient.first_name} ${patient.last_name}? The customer will be moved back to active status.`
-              : 'Are you sure you want to restore this customer?'}
+              ? `Are you sure you want to restore patient ${patient.first_name} ${patient.last_name}? The patient will be moved back to active status.`
+              : 'Are you sure you want to restore this patient?'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -58,7 +58,7 @@ export function RestorePatientDialog({
                 Restoring...
               </>
             ) : (
-              'Restore Customer'
+              'Restore Patient'
             )}
           </AlertDialogAction>
         </AlertDialogFooter>

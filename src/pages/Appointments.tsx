@@ -258,8 +258,8 @@ export default function Appointments() {
     setIsFormOpen(true);
   };
 
-  // "Book appointment" on a customer's page lands here as /appointments?book=<customer id>:
-  // open the booking form for today with that customer already chosen.
+  // "Book appointment" on a patient's page lands here as /appointments?book=<patient id>:
+  // open the booking form for today with that patient already chosen.
   const [searchParams, setSearchParams] = useSearchParams();
   const bookFor = searchParams.get('book');
   useEffect(() => {
@@ -397,20 +397,20 @@ export default function Appointments() {
       });
 
       if (!created.success || !created.data) {
-        throw new Error(created.error || 'Failed to create customer');
+        throw new Error(created.error || 'Failed to create patient');
       }
 
       const patientId = created.data.id;
       if (!patientId) {
-        throw new Error('Failed to create customer');
+        throw new Error('Failed to create patient');
       }
 
       setFormData((prev) => ({ ...prev, patient_id: patientId }));
       setIsTempPatientMode(false);
       setTempPatientForm({ first_name: '', last_name: '', phone: '' });
-      toast({ title: 'Temporary customer added', description: 'You can now schedule the appointment.' });
+      toast({ title: 'Temporary patient added', description: 'You can now schedule the appointment.' });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Failed to create customer';
+      const msg = e instanceof Error ? e.message : 'Failed to create patient';
       toast({ title: 'Error', description: msg, variant: 'destructive' });
     } finally {
       setIsTempPatientSubmitting(false);
@@ -435,13 +435,13 @@ export default function Appointments() {
     if (!phone) {
       toast({
         title: 'Missing Phone',
-        description: 'This customer does not have a valid phone number for WhatsApp.',
+        description: 'This patient does not have a valid phone number for WhatsApp.',
         variant: 'destructive',
       });
       return;
     }
 
-    const patientName = `${appointment.patient?.first_name || ''} ${appointment.patient?.last_name || ''}`.trim() || 'Customer';
+    const patientName = `${appointment.patient?.first_name || ''} ${appointment.patient?.last_name || ''}`.trim() || 'Patient';
     const msg =
       `Hi ${patientName},\n\n` +
       `Your appointment is confirmed.\n` +
@@ -630,12 +630,12 @@ export default function Appointments() {
         <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Schedule Appointment</DialogTitle>
-            <DialogDescription>Book a new appointment for a customer</DialogDescription>
+            <DialogDescription>Book a new appointment for a patient</DialogDescription>
           </DialogHeader>
           
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="form-label">Customer *</label>
+              <label className="form-label">Patient *</label>
               <Popover open={isCustomerPickerOpen} onOpenChange={setIsCustomerPickerOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -647,7 +647,7 @@ export default function Appointments() {
                   >
                     {(() => {
                       const selected = patients.find((p) => p.id === formData.patient_id);
-                      if (!selected) return <span className="text-muted-foreground">Select a customer</span>;
+                      if (!selected) return <span className="text-muted-foreground">Select a patient</span>;
                       return (
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate">
@@ -667,7 +667,7 @@ export default function Appointments() {
 
                 <PopoverContent align="start" className="w-[--radix-popover-trigger-width] p-0">
                   <Command>
-                    <CommandInput placeholder="Search customers..." />
+                    <CommandInput placeholder="Search patients..." />
                     <CommandList
                       className="max-h-[320px] overflow-y-auto overscroll-contain"
                       onWheel={(e) => {
@@ -676,7 +676,7 @@ export default function Appointments() {
                         el.scrollTop += e.deltaY;
                       }}
                     >
-                      <CommandEmpty>No customers found.</CommandEmpty>
+                      <CommandEmpty>No patients found.</CommandEmpty>
                       <CommandGroup>
                         <CommandItem
                           value="__create_temp_customer__"
@@ -686,7 +686,7 @@ export default function Appointments() {
                             setIsCustomerPickerOpen(false);
                           }}
                         >
-                          + Add temporary customer
+                          + Add temporary patient
                         </CommandItem>
                       </CommandGroup>
                       <CommandGroup>
@@ -773,7 +773,7 @@ export default function Appointments() {
                   </Button>
                   <Button type="button" onClick={handleCreateTempPatient} disabled={isTempPatientSubmitting}>
                     {isTempPatientSubmitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                    Add Temporary Customer
+                    Add Temporary Patient
                   </Button>
                 </div>
               </div>

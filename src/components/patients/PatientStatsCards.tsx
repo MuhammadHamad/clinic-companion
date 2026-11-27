@@ -22,7 +22,7 @@ export function PatientStatsCards({
             <Users className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <p className="text-xs sm:text-sm text-muted-foreground">Total Customers</p>
+            <p className="text-xs sm:text-sm text-muted-foreground">Total Patients</p>
             <p className="text-lg sm:text-xl font-bold">{total}</p>
           </div>
         </CardContent>

@@ -36,11 +36,11 @@ export function ArchivePatientDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Archive Customer</AlertDialogTitle>
+          <AlertDialogTitle>Archive Patient</AlertDialogTitle>
           <AlertDialogDescription>
             {patient
-              ? `Are you sure you want to archive customer ${patient.first_name} ${patient.last_name}? The customer will be moved to the archived section and can be restored later.`
-              : 'Are you sure you want to archive this customer? The customer will be moved to the archived section and can be restored later.'}
+              ? `Are you sure you want to archive patient ${patient.first_name} ${patient.last_name}? The patient will be moved to the archived section and can be restored later.`
+              : 'Are you sure you want to archive this patient? The patient will be moved to the archived section and can be restored later.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -59,7 +59,7 @@ export function ArchivePatientDialog({
                 Archiving...
               </>
             ) : (
-              'Archive Customer'
+              'Archive Patient'
             )}
           </AlertDialogAction>
         </AlertDialogFooter>

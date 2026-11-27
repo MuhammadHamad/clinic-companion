@@ -70,11 +70,11 @@ export function PatientFormDialog({
       <DialogContent overlayClassName="z-[60]" className="max-w-2xl max-h-[90vh] overflow-y-auto z-[70]">
         <DialogHeader>
           <DialogTitle>
-            {mode === 'create' ? 'Add New Customer' : 'Edit Customer'}
+            {mode === 'create' ? 'Add New Patient' : 'Edit Patient'}
           </DialogTitle>
           <DialogDescription>
             {mode === 'create'
-              ? 'Enter customer details below'
+              ? 'Enter patient details below'
               : `Editing ${selectedPatient?.first_name} ${selectedPatient?.last_name}`}
           </DialogDescription>
         </DialogHeader>
@@ -240,7 +240,7 @@ export function PatientFormDialog({
                   {mode === 'create' ? 'Creating...' : 'Saving...'}
                 </>
               ) : mode === 'create' ? (
-                'Create Customer'
+                'Create Patient'
               ) : (
                 'Save Changes'
               )}

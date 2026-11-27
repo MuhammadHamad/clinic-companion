@@ -437,7 +437,7 @@ export default function SaasClinics() {
                               <Users className="h-4 w-4 text-blue-600" />
                             </div>
                             <div>
-                              <div className="text-xs text-muted-foreground">Customers</div>
+                              <div className="text-xs text-muted-foreground">Patients</div>
                               <div className="text-lg font-semibold">{stats.customers}</div>
                             </div>
                           </div>

@@ -310,7 +310,7 @@ export function usePatients(options?: { autoFetch?: boolean }) {
       logger.error('Error archiving patient:', error);
       toast({
         title: 'Error',
-        description: 'Failed to archive customer',
+        description: 'Failed to archive patient',
         variant: 'destructive',
       });
       return { success: false, error: error.message };
@@ -339,7 +339,7 @@ export function usePatients(options?: { autoFetch?: boolean }) {
       logger.error('Error restoring patient:', error);
       toast({
         title: 'Error',
-        description: 'Failed to restore customer',
+        description: 'Failed to restore patient',
         variant: 'destructive',
       });
       return { success: false, error: error.message };

@@ -16,7 +16,7 @@ interface PatientStatementDialogProps {
 
 /**
  * The printable account statement: every invoice and payment in date order with a running balance.
- * Moved here from the old customer pop-up with the same layout, so the printed page looks the same; the print
+ * Moved here from the old patient pop-up with the same layout, so the printed page looks the same; the print
  * rules for it are in index.css (.patient-statement-print). One change: entries on the same day are in the
  * order they were recorded.
  */
@@ -43,9 +43,9 @@ export function PatientStatementDialog({ open, onOpenChange, patient, invoices, 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto pr-2 patient-statement-print !bg-white !text-slate-900 !border-0">
         <DialogHeader>
-          <DialogTitle className="text-xl text-slate-900">Customer Statement</DialogTitle>
+          <DialogTitle className="text-xl text-slate-900">Patient Statement</DialogTitle>
           <DialogDescription className="text-slate-600">
-            {patient ? `Financial history for ${patient.first_name} ${patient.last_name}` : 'Customer financial history'}
+            {patient ? `Financial history for ${patient.first_name} ${patient.last_name}` : 'Patient financial history'}
           </DialogDescription>
         </DialogHeader>
 
@@ -118,12 +118,12 @@ export function PatientStatementDialog({ open, onOpenChange, patient, invoices, 
                 <div className="p-4 rounded-lg border bg-white text-slate-900 shadow-sm patient-statement-card">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <div className="text-xs font-medium text-slate-600">Customer</div>
+                      <div className="text-xs font-medium text-slate-600">Patient</div>
                       <div className="text-lg font-semibold text-slate-900">
                         {patient.first_name} {patient.last_name}
                       </div>
                       <div className="mt-1 text-xs text-slate-600">
-                        <span className="font-medium text-slate-700">Customer ID:</span> {patient.patient_number || '-'}
+                        <span className="font-medium text-slate-700">Patient ID:</span> {patient.patient_number || '-'}
                       </div>
                       <div className="mt-1 text-xs text-slate-600">
                         <span className="font-medium text-slate-700">Phone:</span> {patient.phone || '-'}
