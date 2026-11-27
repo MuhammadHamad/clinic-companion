@@ -9,7 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTenant } from '@/contexts/TenantContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks';
-import { Building, User, Bell } from 'lucide-react';
+import { Building, User } from 'lucide-react';
 
 function toClinicBaseName(storedName: string): string {
   let next = String(storedName || '').trim();
@@ -38,6 +38,8 @@ export default function Settings() {
   const [clinicName, setClinicName] = useState('');
   const [isClinicNameDirty, setIsClinicNameDirty] = useState(false);
   const [isSavingClinic, setIsSavingClinic] = useState(false);
+  const [clinicNameError, setClinicNameError] = useState('');
+  const [firstNameError, setFirstNameError] = useState('');
 
   const [firstName, setFirstName] = useState(user?.user_metadata?.first_name || '');
   const [lastName, setLastName] = useState(user?.user_metadata?.last_name || '');
@@ -45,7 +47,6 @@ export default function Settings() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const showAdvancedClinicSettings = false;
-  const showAdvancedNotifications = false;
   const showChangePassword = false;
 
   const profileInitials = useMemo(() => {
@@ -82,13 +83,16 @@ export default function Settings() {
 
     const displayName = String(clinicName || '').trim();
     if (!displayName) {
-      toast({
-        title: 'Validation error',
-        description: 'Clinic name is required.',
-        variant: 'destructive',
-      });
+      setClinicNameError('Enter the clinic name.');
+      document.getElementById('settings-clinic-name')?.focus();
       return;
     }
+    if (displayName.length > 120) {
+      setClinicNameError('Keep the clinic name under 120 characters.');
+      document.getElementById('settings-clinic-name')?.focus();
+      return;
+    }
+    setClinicNameError('');
 
     setIsSavingClinic(true);
     try {
@@ -134,13 +138,11 @@ export default function Settings() {
     if (!user) return;
 
     if (!String(firstName || '').trim()) {
-      toast({
-        title: 'Validation error',
-        description: 'First name is required.',
-        variant: 'destructive',
-      });
+      setFirstNameError('Enter your first name.');
+      document.getElementById('settings-first-name')?.focus();
       return;
     }
+    setFirstNameError('');
 
     setIsSavingProfile(true);
     try {
@@ -171,9 +173,9 @@ export default function Settings() {
 
   return (
     <div className="min-h-screen">
-      <Header title="Settings" subtitle="Manage your clinic and account settings" />
-      
-      <div className="p-6 animate-fade-in">
+      <Header title="Settings" subtitle="Your clinic's name and your own profile" />
+
+      <div className="max-w-3xl p-4 sm:p-6">
         <Tabs defaultValue="clinic" className="space-y-6">
           <TabsList>
             <TabsTrigger value="clinic" className="gap-2">
@@ -183,10 +185,6 @@ export default function Settings() {
             <TabsTrigger value="profile" className="gap-2">
               <User className="h-4 w-4" />
               Profile
-            </TabsTrigger>
-            <TabsTrigger value="notifications" className="gap-2">
-              <Bell className="h-4 w-4" />
-              Notifications
             </TabsTrigger>
           </TabsList>
 
@@ -200,19 +198,30 @@ export default function Settings() {
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 max-w-xl">
                   <div>
-                    <label className="form-label">Clinic Name</label>
+                    <label className="form-label" htmlFor="settings-clinic-name">
+                      Clinic name
+                    </label>
                     <Input
+                      id="settings-clinic-name"
                       value={clinicName}
+                      aria-invalid={!!clinicNameError}
+                      aria-describedby={clinicNameError ? 'settings-clinic-name-error' : undefined}
+                      className={clinicNameError ? 'border-destructive' : undefined}
                       onChange={(e) => {
                         setClinicName(e.target.value);
                         setIsClinicNameDirty(true);
+                        setClinicNameError('');
                       }}
                       placeholder={isTenantLoading ? 'Loading…' : 'Enter clinic name'}
                       disabled={isTenantLoading || !activeClinicId}
                     />
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Example: <span className="font-medium">City Medical Center</span>
-                    </p>
+                    {clinicNameError ? (
+                      <p id="settings-clinic-name-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                        {clinicNameError}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted-foreground">Shown in the menu and on printed invoices and statements.</p>
+                    )}
                   </div>
                 </div>
               </CardContent>
@@ -277,7 +286,7 @@ export default function Settings() {
 
             <div className="flex justify-end">
               <Button onClick={handleSaveClinic} disabled={isTenantLoading || isSavingClinic || !activeClinicId}>
-                {isSavingClinic ? 'Saving…' : 'Save Changes'}
+                {isSavingClinic ? 'Saving…' : 'Save clinic name'}
               </Button>
             </div>
           </TabsContent>
@@ -292,20 +301,44 @@ export default function Settings() {
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 max-w-xl">
                   <div>
-                    <label className="form-label">First Name</label>
-                    <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                    <label className="form-label" htmlFor="settings-first-name">
+                      First name
+                    </label>
+                    <Input
+                      id="settings-first-name"
+                      value={firstName}
+                      aria-invalid={!!firstNameError}
+                      aria-describedby={firstNameError ? 'settings-first-name-error' : undefined}
+                      className={firstNameError ? 'border-destructive' : undefined}
+                      onChange={(e) => {
+                        setFirstName(e.target.value);
+                        setFirstNameError('');
+                      }}
+                    />
+                    {firstNameError && (
+                      <p id="settings-first-name-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                        {firstNameError}
+                      </p>
+                    )}
                   </div>
                   <div>
-                    <label className="form-label">Last Name</label>
-                    <Input value={lastName} onChange={(e) => setLastName(e.target.value)} />
+                    <label className="form-label" htmlFor="settings-last-name">
+                      Last name
+                    </label>
+                    <Input id="settings-last-name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
                   </div>
                   <div>
-                    <label className="form-label">Email</label>
-                    <Input type="email" value={user?.email || ''} disabled />
+                    <label className="form-label" htmlFor="settings-email">
+                      Email
+                    </label>
+                    <Input id="settings-email" type="email" value={user?.email || ''} disabled />
+                    <p className="mt-1 text-xs text-muted-foreground">The email you sign in with. It cannot be changed here.</p>
                   </div>
                   <div>
-                    <label className="form-label">Phone</label>
-                    <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+                    <label className="form-label" htmlFor="settings-phone">
+                      Phone
+                    </label>
+                    <Input id="settings-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
                   </div>
                 </div>
               </CardContent>
@@ -338,74 +371,11 @@ export default function Settings() {
 
             <div className="flex justify-end">
               <Button onClick={handleSaveProfile} disabled={isSavingProfile || !user}>
-                {isSavingProfile ? 'Saving…' : 'Save Changes'}
+                {isSavingProfile ? 'Saving…' : 'Save profile'}
               </Button>
             </div>
           </TabsContent>
 
-          {/* Notification Settings */}
-          <TabsContent value="notifications" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Notification Preferences</CardTitle>
-                <CardDescription>Choose how you want to be notified</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between py-3 border-b border-border">
-                  <div>
-                    <p className="font-medium">Appointment Reminders</p>
-                    <p className="text-sm text-muted-foreground">Get notified about upcoming appointments</p>
-                  </div>
-                  <Switch defaultChecked />
-                </div>
-                <div className="flex items-center justify-between py-3 border-b border-border">
-                  <div>
-                    <p className="font-medium">Low Stock Alerts</p>
-                    <p className="text-sm text-muted-foreground">Get notified when inventory is running low</p>
-                  </div>
-                  <Switch defaultChecked />
-                </div>
-                <div className="flex items-center justify-between py-3 border-b border-border">
-                  <div>
-                    <p className="font-medium">Payment Received</p>
-                    <p className="text-sm text-muted-foreground">Get notified when a payment is recorded</p>
-                  </div>
-                  <Switch defaultChecked />
-                </div>
-                {showAdvancedNotifications && (
-                  <>
-                    <div className="flex items-center justify-between py-3 border-b border-border">
-                      <div>
-                        <p className="font-medium">Overdue Invoices</p>
-                        <p className="text-sm text-muted-foreground">Get notified about overdue payments</p>
-                      </div>
-                      <Switch defaultChecked />
-                    </div>
-                    <div className="flex items-center justify-between py-3">
-                      <div>
-                        <p className="font-medium">Daily Summary</p>
-                        <p className="text-sm text-muted-foreground">Receive a daily summary email</p>
-                      </div>
-                      <Switch />
-                    </div>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-
-            <div className="flex justify-end">
-              <Button
-                onClick={() =>
-                  toast({
-                    title: 'Saved',
-                    description: 'Notification preferences saved locally for now.',
-                  })
-                }
-              >
-                Save Changes
-              </Button>
-            </div>
-          </TabsContent>
         </Tabs>
       </div>
     </div>

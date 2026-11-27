@@ -212,7 +212,8 @@ export function useAppointments() {
         });
       }
 
-      await fetchAppointments();
+      // Reload in the background: the change is already shown, and waiting made saving feel slow.
+      void fetchAppointments();
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       return { success: true, data: inserted };
     } catch (error: any) {
@@ -283,12 +284,35 @@ export function useAppointments() {
         }
       }
 
-      await fetchAppointments();
+      // Reload in the background: the change is already shown, and waiting made saving feel slow.
+      void fetchAppointments();
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       return { success: true };
     } catch (error: any) {
       logger.error('Error updating appointment:', error);
       return { success: false, error: error.message };
+    }
+  };
+
+  /** Moves an appointment to another day or time. The caller checks the new time is free and in the future. */
+  const rescheduleAppointment = async (id: string, next: { appointment_date: string; start_time: string; end_time: string }) => {
+    try {
+      const { error } = await supabase
+        .from('appointments')
+        .update({ appointment_date: next.appointment_date, start_time: next.start_time, end_time: next.end_time })
+        .eq('id', id);
+      if (error) throw error;
+      // Show the new time straight away; the reload below confirms it.
+      setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, ...next } : a)));
+      // Reload in the background: the change is already shown, and waiting made saving feel slow.
+      void fetchAppointments();
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['patient-record'] });
+      return { success: true };
+    } catch (error: unknown) {
+      logger.error('Error rescheduling appointment:', error);
+      // Supabase errors are plain objects with a message, not Error instances.
+      return { success: false, error: (error as { message?: string } | null)?.message || 'The appointment could not be moved.' };
     }
   };
 
@@ -304,5 +328,6 @@ export function useAppointments() {
     fetchAppointments,
     createAppointment,
     updateAppointmentStatus,
+    rescheduleAppointment,
   };
 }

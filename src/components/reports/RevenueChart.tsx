@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { shortMoney } from '@/lib/format';
 
 interface RevenueChartProps {
   data: Array<{
@@ -30,7 +31,7 @@ export function RevenueChart({ data, title = 'Revenue Trend' }: RevenueChartProp
                 tick={{ fontSize: 12 }}
                 tickLine={false}
                 axisLine={false}
-                tickFormatter={(value) => `Rs. ${(value / 1000).toFixed(0)}k`}
+                tickFormatter={(value: number) => shortMoney(value)}
               />
               <Tooltip
                 formatter={(value: number) => [`Rs. ${value.toLocaleString()}`, 'Revenue']}

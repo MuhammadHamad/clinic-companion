@@ -58,7 +58,6 @@ import {
   Pencil,
   Package,
   AlertTriangle,
-  Filter,
   ArrowUpCircle,
   ArrowDownCircle,
   RefreshCw,
@@ -1344,9 +1343,31 @@ export default function Inventory() {
   return (
     <TooltipProvider>
       <div className="min-h-screen">
-        <Header title="Inventory" subtitle="Manage your stock and supplies" />
-      
-      <div className="p-4 sm:p-6 space-y-6 animate-fade-in">
+        <Header
+          title="Inventory"
+          subtitle="Stock, supplies and suppliers"
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsSupplierLedgerOpen(true);
+                  if (!supplierLedgerKey && suppliers.length > 0) setSupplierLedgerKey(suppliers[0].key);
+                }}
+              >
+                <BookOpen className="mr-2 h-4 w-4" aria-hidden="true" />
+                Supplier ledger
+              </Button>
+              <Button onClick={openCreateForm}>
+                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                Add item
+              </Button>
+            </>
+          }
+        />
+
+      <div className="space-y-4 p-4 sm:p-6">
         <InventoryStatsCards
           totalItems={stats.total}
           lowStockCount={stats.low_stock}
@@ -1372,15 +1393,16 @@ export default function Inventory() {
             <div className="inventory-search relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search items..."
+                type="search"
+                aria-label="Search items"
+                placeholder="Search items"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9"
               />
             </div>
             <Select value={categoryFilter} onValueChange={handleCategoryFilterChange}>
-              <SelectTrigger className="inventory-category-trigger w-full sm:w-40">
-                <Filter className="h-4 w-4 mr-2" />
+              <SelectTrigger className="inventory-category-trigger w-full sm:w-44" aria-label="Category">
                 <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent>
@@ -1391,7 +1413,7 @@ export default function Inventory() {
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="inventory-status-trigger w-36">
+              <SelectTrigger className="inventory-status-trigger w-full sm:w-36" aria-label="Stock level">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -1401,24 +1423,6 @@ export default function Inventory() {
                 <SelectItem value="out_of_stock">Out of Stock</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="inventory-buttons-row flex flex-col sm:flex-row gap-2">
-            <Button onClick={openCreateForm} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4 mr-2" />
-              Add Item
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full sm:w-auto"
-              onClick={() => {
-                setIsSupplierLedgerOpen(true);
-                if (!supplierLedgerKey && suppliers.length > 0) setSupplierLedgerKey(suppliers[0].key);
-              }}
-            >
-              <BookOpen className="h-4 w-4 mr-2" />
-              Supplier Ledger
-            </Button>
           </div>
         </div>
 
@@ -1441,7 +1445,7 @@ export default function Inventory() {
               max-width: 36rem;
             }
             .inventory-category-trigger {
-              width: 10rem;
+              width: 11rem;
             }
             .inventory-status-trigger {
               width: 9rem;

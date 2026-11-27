@@ -1,33 +1,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
-import { Plus, Search, Eye, Pencil, Filter, ArchiveRestore, ArchiveX } from 'lucide-react';
-import {
-  PatientStatsCards,
-  PatientFormDialog,
-  ArchivePatientDialog,
-  RestorePatientDialog,
-  DuplicatePatientDialog,
-} from '@/components/patients';
+import { Archive, ArchiveRestore, ExternalLink, Loader2, MoreHorizontal, Pencil, Search, UserPlus } from 'lucide-react';
+import { PatientFormDialog, ArchivePatientDialog, RestorePatientDialog, DuplicatePatientDialog } from '@/components/patients';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { usePatients, useInvoices } from '@/hooks';
 import { Patient } from '@/types';
 import { useToast } from '@/hooks';
@@ -37,6 +23,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useTenant } from '@/contexts/TenantContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
+import { ageInYears, formatDay, formatMoney } from '@/lib/format';
 import { patientSchema } from '@/lib/validation';
 
 const LIST_STATE_KEY = 'cc.customers.listState';
@@ -288,18 +275,6 @@ export default function Patients() {
       ? 0
       : Math.min(startIndex + currentPagePatients.length, totalPatients);
 
-  const calculateAge = (dateOfBirth?: string) => {
-    if (!dateOfBirth) return '-';
-    const today = new Date();
-    const birthDate = new Date(dateOfBirth);
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const m = today.getMonth() - birthDate.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
-    }
-    return age;
-  };
-
   const openCreateForm = () => {
     setFormMode('create');
     setEditingPatientId(null);
@@ -362,8 +337,19 @@ export default function Patients() {
 
   // Old links opened the patient in a pop-up on this page (?viewPatientId=...). Send them to the patient's page.
   useEffect(() => {
-    const viewPatientId = new URLSearchParams(location.search).get('viewPatientId');
-    if (viewPatientId) navigate(`/patients/${viewPatientId}`, { replace: true });
+    const params = new URLSearchParams(location.search);
+    const viewPatientId = params.get('viewPatientId');
+    if (viewPatientId) {
+      navigate(`/patients/${viewPatientId}`, { replace: true });
+      return;
+    }
+    // "Add a new patient" from the search box lands here as /patients?new=1.
+    if (params.get('new') === '1') {
+      params.delete('new');
+      navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+      openCreateForm();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search, navigate]);
 
   const openDeleteDialog = (patient: Patient) => {
@@ -540,239 +526,235 @@ export default function Patients() {
     }
   };
 
+  const STATUS_LABEL: Record<string, string> = { active: 'Active', inactive: 'Inactive', archived: 'Archived', lead: 'Temporary' };
+  const isSearching = searchQuery.trim().length > 0;
+  const lastVisitOf = (patient: Patient) => {
+    const summary = invoiceSummariesByPatientId[patient.id];
+    const value = summary?.lastVisit || patient.last_visit_date;
+    return value ? formatDay(value) : '-';
+  };
+  const balanceOf = (patient: Patient) => {
+    const summary = invoiceSummariesByPatientId[patient.id];
+    return summary ? summary.balance : patient.balance || 0;
+  };
+
+  const rowMenu = (patient: Patient) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`More for ${patient.first_name} ${patient.last_name}`} onClick={(e) => e.stopPropagation()}>
+          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48" onClick={(e) => e.stopPropagation()}>
+        <DropdownMenuItem onSelect={() => openPatientPage(patient)}>
+          <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />
+          Open
+        </DropdownMenuItem>
+        {patient.status !== 'archived' && (
+          <DropdownMenuItem onSelect={() => openEditForm(patient)}>
+            <Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
+            Edit details
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        {patient.status === 'archived' ? (
+          <DropdownMenuItem onSelect={() => handleRestorePatient(patient)}>
+            <ArchiveRestore className="mr-2 h-4 w-4" aria-hidden="true" />
+            Restore
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onSelect={() => openDeleteDialog(patient)} className="text-destructive focus:text-destructive">
+            <Archive className="mr-2 h-4 w-4" aria-hidden="true" />
+            Archive
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const summaryLine = [
+    `${patientsStats.total} ${patientsStats.total === 1 ? 'patient' : 'patients'}`,
+    `${patientsStats.newThisMonth} new this month`,
+    totalOutstanding > 0 ? `${formatMoney(totalOutstanding)} owed` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const header = (
+    <Header
+      title="Patients"
+      subtitle={summaryLine}
+      actions={
+        <Button onClick={openCreateForm}>
+          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
+          Add patient
+        </Button>
+      }
+    />
+  );
+
   if (!hasLoadedPageOnce && isPageLoading && currentPagePatients.length === 0) {
     return (
       <div className="min-h-screen">
-        <Header title="Patients" subtitle="Manage your patient records" />
-        <div className="p-6 space-y-6">
-          <div className="flex gap-4 justify-between">
-            <Skeleton className="h-10 w-80" />
-            <Skeleton className="h-10 w-32" />
-          </div>
-          <div className="bg-card rounded-xl border border-border p-4 space-y-4">
-            {[...Array(5)].map((_, i) => (
-              <Skeleton key={i} className="h-16 w-full" />
-            ))}
-          </div>
+        {header}
+        <div className="space-y-4 p-4 sm:p-6" aria-busy="true" aria-label="Loading patients">
+          <Skeleton className="h-10 w-full max-w-xl" />
+          <Skeleton className="h-96 w-full rounded-xl" />
         </div>
       </div>
     );
   }
 
   return (
-    <TooltipProvider>
-      <div className="min-h-screen">
-        <Header title="Patients" subtitle="Manage your patient records" />
-      
-      <div className="p-4 sm:p-6 space-y-6 animate-fade-in">
-        <PatientStatsCards
-          total={patientsStats.total}
-          active={patientsStats.active}
-          newThisMonth={patientsStats.newThisMonth}
-          totalOutstanding={totalOutstanding}
-        />
+    <div className="min-h-screen">
+      {header}
 
-        {/* Actions Bar */}
-        <div className="patients-actions-bar flex flex-col gap-4">
-          <div className="patients-actions-row flex flex-col sm:flex-row gap-3">
-            <div className="patients-search relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by name, phone, or patient #..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Select
-              value={statusFilter}
-              onValueChange={(v) => {
-                setStatusFilter(v);
-                setCurrentPage(1);
-              }}
-            >
-              <SelectTrigger className="patients-status-trigger w-full sm:w-36">
-                <Filter className="h-4 w-4 mr-2" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
-                <SelectItem value="archived">Archived</SelectItem>
-              </SelectContent>
-            </Select>
+      <div className="space-y-4 p-4 sm:p-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1 sm:max-w-xl">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label="Search patients"
+              placeholder="Search by name, phone or patient number"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="pl-9"
+            />
           </div>
-          <Button onClick={openCreateForm} className="w-full sm:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            Add Patient
-          </Button>
+          <Select
+            value={statusFilter}
+            onValueChange={(v) => {
+              setStatusFilter(v);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-44" aria-label="Show">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Current patients</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+              <SelectItem value="lead">Temporary</SelectItem>
+              <SelectItem value="archived">Archived</SelectItem>
+            </SelectContent>
+          </Select>
+          {isPageLoading && hasLoadedPageOnce && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Loading" />}
         </div>
 
-        <style>{`
-          @media (hover: hover) and (pointer: fine) {
-            .patients-actions-bar {
-              flex-direction: row;
-              align-items: center;
-            }
-            .patients-actions-row {
-              flex: 1;
-              flex-direction: row;
-              align-items: center;
-            }
-            .patients-search {
-              flex: 0 1 36rem;
-              max-width: 36rem;
-            }
-            .patients-status-trigger {
-              width: 9rem;
-            }
-            .patients-actions-bar > button {
-              width: auto !important;
-              white-space: nowrap;
-            }
-          }
-        `}</style>
+        {currentPagePatients.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card px-6 py-12 text-center">
+            {isSearching ? (
+              <>
+                <p className="font-medium text-foreground">No patient matches “{searchQuery}”.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Check the spelling, or search by phone number.</p>
+                <Button variant="outline" className="mt-4" onClick={() => setSearchInput('')}>
+                  Clear search
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="font-medium text-foreground">{statusFilter === 'all' ? 'No patients yet.' : `No ${STATUS_LABEL[statusFilter]?.toLowerCase() || ''} patients.`}</p>
+                {statusFilter === 'all' && (
+                  <Button className="mt-4" onClick={openCreateForm}>
+                    <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Add the first patient
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            {/* Phones: one block per patient. */}
+            <ul className="divide-y divide-border md:hidden">
+              {currentPagePatients.map((patient) => {
+                const balance = balanceOf(patient);
+                return (
+                  <li key={patient.id} className="flex items-center gap-3 px-4 py-3">
+                    <button type="button" onClick={() => openPatientPage(patient)} className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <span className="block truncate font-medium text-foreground">
+                        {patient.first_name} {patient.last_name}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {[patient.patient_number, patient.phone].filter(Boolean).join(' · ')}
+                        {patient.status !== 'active' && ` · ${STATUS_LABEL[patient.status] || patient.status}`}
+                      </span>
+                    </button>
+                    {balance > 0 && <span className="shrink-0 text-sm font-semibold text-destructive">{formatMoney(balance)}</span>}
+                    {rowMenu(patient)}
+                  </li>
+                );
+              })}
+            </ul>
 
-        {/* Patients Table */}
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
-          <div className="overflow-x-auto">
-            <Table>
+            <Table className="hidden md:table">
               <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead className="font-semibold whitespace-nowrap">Patient #</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Name</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Age</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Phone</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Last Visit</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Balance</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Status</TableHead>
-                  <TableHead className="font-semibold text-right whitespace-nowrap">Actions</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Patient</TableHead>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>Age</TableHead>
+                  <TableHead>Last visit</TableHead>
+                  <TableHead className="text-right">Owes</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-12">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
-            <TableBody>
-              {currentPagePatients.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
-                    {totalPatients === 0 ? 'No patients found' : 'No patients on this page'}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                currentPagePatients.map((patient) => {
-                  const summary = invoiceSummariesByPatientId[patient.id];
-                  const lastVisit = summary?.lastVisit || patient.last_visit_date || '-';
-                  const balance = summary ? summary.balance : (patient.balance || 0);
-
+              <TableBody>
+                {currentPagePatients.map((patient) => {
+                  const balance = balanceOf(patient);
+                  const age = ageInYears(patient.date_of_birth);
+                  const initials = `${patient.first_name?.[0] ?? ''}${patient.last_name?.[0] ?? ''}`.toUpperCase() || '?';
                   return (
-                    <TableRow key={patient.id} className="data-table-row">
-                      <TableCell className="font-medium text-primary">{patient.patient_number}</TableCell>
+                    <TableRow key={patient.id} className="cursor-pointer" onClick={() => openPatientPage(patient)}>
                       <TableCell>
-                        <button 
-                          onClick={() => openPatientPage(patient)}
-                          className="font-medium text-primary hover:underline text-left"
-                        >
-                          {patient.first_name} {patient.last_name}
-                        </button>
-                        {patient.email && (
-                          <div className="text-sm text-muted-foreground">{patient.email}</div>
-                        )}
+                        <div className="flex items-center gap-3">
+                          <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                            {initials}
+                          </span>
+                          <span className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openPatientPage(patient);
+                              }}
+                              className="block truncate text-left font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {patient.first_name} {patient.last_name}
+                            </button>
+                            <span className="block text-xs text-muted-foreground">{patient.patient_number}</span>
+                          </span>
+                        </div>
                       </TableCell>
-                      <TableCell>{calculateAge(patient.date_of_birth)}</TableCell>
-                      <TableCell>{patient.phone}</TableCell>
-                      <TableCell>{lastVisit}</TableCell>
+                      <TableCell className="whitespace-nowrap">{patient.phone || '-'}</TableCell>
+                      <TableCell>{age ?? '-'}</TableCell>
+                      <TableCell className="whitespace-nowrap">{lastVisitOf(patient)}</TableCell>
+                      <TableCell className={cn('whitespace-nowrap text-right', balance > 0 ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                        {balance > 0 ? formatMoney(balance) : '-'}
+                      </TableCell>
                       <TableCell>
                         <span
                           className={cn(
-                            'font-medium',
-                            balance > 0 ? 'text-destructive' : 'text-foreground',
+                            'inline-flex rounded-full border px-2 py-0.5 text-xs font-medium',
+                            patient.status === 'active' ? 'border-transparent text-muted-foreground' : 'border-border bg-muted text-muted-foreground',
                           )}
                         >
-                          Rs. {balance.toLocaleString()}
+                          {STATUS_LABEL[patient.status] || patient.status}
                         </span>
                       </TableCell>
-                      <TableCell>
-                        <Badge 
-                          variant={
-                            patient.status === 'active' ? 'default' : 
-                            patient.status === 'archived' ? 'destructive' : 'secondary'
-                          }
-                        >
-                          {patient.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openPatientPage(patient)}
-                              >
-                                <Eye className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>View</p>
-                            </TooltipContent>
-                          </Tooltip>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openEditForm(patient)}
-                                disabled={patient.status === 'archived'}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>Edit</p>
-                            </TooltipContent>
-                          </Tooltip>
-                          {patient.status === 'archived' ? (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleRestorePatient(patient)}
-                                >
-                                  <ArchiveRestore className="h-4 w-4 text-green-600" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>Restore</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => openDeleteDialog(patient)}
-                                >
-                                  <ArchiveX className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>Archive</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          )}
-                        </div>
-                      </TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>{rowMenu(patient)}</TableCell>
                     </TableRow>
                   );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </div>
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
 
-        {/* Pagination */}
         {totalPatients > 0 && (
           <DataTablePagination
             currentPage={currentPage}
@@ -785,7 +767,6 @@ export default function Patients() {
         )}
       </div>
 
-      {/* Create/Edit Patient Dialog */}
       <PatientFormDialog
         open={isFormOpen}
         onOpenChange={(open) => {
@@ -839,8 +820,6 @@ export default function Patients() {
         isRestoring={isRestoring}
         onConfirm={confirmRestorePatient}
       />
-        </div>
-      </div>
-    </TooltipProvider>
+    </div>
   );
 }

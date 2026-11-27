@@ -4,7 +4,7 @@ import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -44,7 +44,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useExpenses, useUserRole } from '@/hooks';
 import type { Expense, PaymentMethod, ExpenseType, RecurringExpense } from '@/types';
-import { Plus, RefreshCw, Trash2, Pencil, TrendingUp, ChevronLeft, ChevronRight, Calendar, CheckCircle2, Circle } from 'lucide-react';
+import { Plus, RefreshCw, Trash2, Pencil, ChevronLeft, ChevronRight, Calendar, CheckCircle2, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
  const formatDateInputValue = (date: Date) => {
@@ -448,7 +448,7 @@ export default function Utilities() {
   if (isRoleLoading) {
     return (
       <div className="min-h-screen">
-        <Header title="Utilities" subtitle="Track your clinic expenses" />
+        <Header title="Expenses" subtitle="Rent, salaries, bills and other spending" />
         <div className="p-6">
           <Skeleton className="h-32 w-full" />
         </div>
@@ -462,83 +462,56 @@ export default function Utilities() {
 
   return (
     <div className="min-h-screen">
-      <Header title="Utilities" subtitle="Track your clinic expenses" />
-
-      <div className="p-4 sm:p-6 space-y-6 animate-fade-in">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full sm:w-auto">
-            <Card className="w-full sm:w-auto">
-              <CardContent className="p-4 sm:p-6">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <TrendingUp className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Total (Selected Range)</p>
-                    <p className="text-xl font-bold">Rs. {totalExpenses.toLocaleString()}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="flex items-center justify-end gap-3">
-            {lastUpdated && (
-              <span className="text-xs text-muted-foreground">
-                Updated {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
-              </span>
-            )}
+      <Header
+        title="Expenses"
+        subtitle="Rent, salaries, bills and other spending"
+        actions={
+          <>
             <Button
-              variant="outline"
-              size="sm"
-              className={cn('border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary')}
+              variant="ghost"
+              size="icon"
               onClick={handleRefresh}
               disabled={isRefreshing}
+              aria-label="Refresh"
+              title={lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}` : 'Refresh'}
             >
-              <RefreshCw className={cn('h-4 w-4 mr-2', isRefreshing && 'animate-spin')} />
-              {isRefreshing ? 'Refreshing...' : 'Refresh'}
+              <RefreshCw className={cn('h-4 w-4', isRefreshing && 'animate-spin')} aria-hidden="true" />
             </Button>
-            <Button size="sm" onClick={openCreateExpense}>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Expense
+            <Button onClick={openCreateExpense}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              Add expense
             </Button>
-          </div>
+          </>
+        }
+      />
+
+      <div className="space-y-4 p-4 sm:p-6">
+        <div className="w-full rounded-xl border border-border bg-card p-4 sm:max-w-xs">
+          <p className="text-sm text-muted-foreground">Spent in the selected period</p>
+          <p className="mt-1 font-display text-2xl font-semibold text-foreground">Rs. {totalExpenses.toLocaleString()}</p>
         </div>
 
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle>Expenses</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div>
+          <div>
             <Tabs value={expenseTypeFilter} onValueChange={(v) => setExpenseTypeFilter(v as ExpenseType)}>
-              <TabsList className="grid w-full grid-cols-2 mb-4 bg-transparent p-1 rounded-lg gap-2">
+              <TabsList className="mb-4 inline-flex h-auto rounded-md border border-border bg-muted p-0.5">
                 <TabsTrigger
                   value="ad_hoc"
-                  className={cn(
-                    'transition-colors',
-                    'bg-transparent shadow-sm border border-border/60 hover:bg-muted/30',
-                    '!data-[state=active]:bg-primary !data-[state=active]:text-white data-[state=active]:border-primary/40 data-[state=active]:shadow-md dark:!data-[state=active]:text-primary-foreground',
-                    'dark:bg-transparent dark:hover:bg-muted/10 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35)]'
-                  )}
+                  className="rounded px-3 py-1.5 text-sm font-medium text-muted-foreground shadow-none data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm"
                 >
-                  Ad-hoc Expenses
+                  One-off
                 </TabsTrigger>
                 <TabsTrigger
                   value="recurring"
-                  className={cn(
-                    'transition-colors',
-                    'bg-transparent shadow-sm border border-border/60 hover:bg-muted/30',
-                    '!data-[state=active]:bg-primary !data-[state=active]:text-white data-[state=active]:border-primary/40 data-[state=active]:shadow-md dark:!data-[state=active]:text-primary-foreground',
-                    'dark:bg-transparent dark:hover:bg-muted/10 dark:shadow-[0_1px_2px_rgba(0,0,0,0.35)]'
-                  )}
+                  className="rounded px-3 py-1.5 text-sm font-medium text-muted-foreground shadow-none data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm"
                 >
-                  Recurring Expenses
+                  Recurring
                 </TabsTrigger>
               </TabsList>
 
               <TabsContent value="ad_hoc" className="space-y-4">
                 {/* Month Navigation */}
-                <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg border border-border">
+                <div className="flex items-center justify-between gap-3">
                   <Button variant="outline" size="sm" onClick={goToPreviousMonth}>
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
@@ -564,7 +537,7 @@ export default function Utilities() {
                 </div>
 
                 {/* Ad-hoc expenses list */}
-                <div className="rounded-lg border border-border overflow-hidden">
+                <div className="overflow-hidden rounded-xl border border-border bg-card">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -579,7 +552,7 @@ export default function Utilities() {
                       {adHocExpenses.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={5} className="text-center text-muted-foreground py-10">
-                            No ad-hoc expenses yet.
+                            No one-off expenses in this month.
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -609,7 +582,7 @@ export default function Utilities() {
 
               <TabsContent value="recurring" className="space-y-4">
                 {/* Month Navigation */}
-                <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg border border-border">
+                <div className="flex items-center justify-between gap-3">
                   <Button variant="outline" size="sm" onClick={goToPreviousMonth}>
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
@@ -739,7 +712,7 @@ export default function Utilities() {
                       </Card>
                     </summary>
                     
-                    <div className="mt-4 rounded-lg border border-border overflow-hidden overflow-x-auto">
+                    <div className="mt-4 overflow-hidden overflow-x-auto rounded-xl border border-border bg-card">
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -780,8 +753,8 @@ export default function Utilities() {
                 )}
               </TabsContent>
             </Tabs>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
       <Dialog open={isExpenseDialogOpen} onOpenChange={setIsExpenseDialogOpen}>

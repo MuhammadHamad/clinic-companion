@@ -28,6 +28,8 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { useInvoices, useInventory, usePatients } from '@/hooks';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
+import { shortMoney } from '@/lib/format';
+import { PAYMENT_METHOD_LABEL } from '@/components/patient-record/helpers';
 import { useTenant } from '@/contexts/TenantContext';
 
 const COLORS = ['hsl(217, 91%, 60%)', 'hsl(160, 84%, 39%)', 'hsl(38, 92%, 50%)', 'hsl(280, 65%, 60%)', 'hsl(340, 75%, 55%)'];
@@ -574,29 +576,24 @@ export default function Reports() {
 
   return (
     <div className="min-h-screen">
-      <Header title="Reports" subtitle="View analytics and generate reports" />
-      
-      <div className="p-4 sm:p-6 animate-fade-in overflow-x-hidden">
-        <div className="flex items-center justify-end gap-3">
-          {lastUpdated && (
-            <span className="text-xs text-muted-foreground">
-              Updated {lastUpdated.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
-            </span>
-          )}
+      <Header
+        title="Reports"
+        subtitle="Money, patients and stock over any period"
+        actions={
           <Button
-            variant="outline"
-            size="sm"
-            className={cn(
-              'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary',
-            )}
+            variant="ghost"
+            size="icon"
             onClick={handleRefresh}
             disabled={isRefreshing}
+            aria-label="Refresh"
+            title={lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}` : 'Refresh'}
           >
-            <RefreshCw className={cn('h-4 w-4 mr-2', isRefreshing && 'animate-spin')} />
-            {isRefreshing ? 'Refreshing...' : 'Refresh'}
+            <RefreshCw className={cn('h-4 w-4', isRefreshing && 'animate-spin')} aria-hidden="true" />
           </Button>
-        </div>
+        }
+      />
 
+      <div className="overflow-x-hidden p-4 sm:p-6">
         <Tabs defaultValue="revenue" className="space-y-6" onValueChange={(v) => setActiveTab(v as any)}>
           <div className="flex flex-col gap-4">
             <div className="overflow-x-auto">
@@ -718,8 +715,8 @@ export default function Reports() {
                             />
                             <div className="flex-1">
                               <div className="flex justify-between mb-1">
-                                <span className="text-sm font-medium">{item.method}</span>
-                                <span className="text-sm text-muted-foreground">{item.count} payments</span>
+                                <span className="text-sm font-medium">{PAYMENT_METHOD_LABEL[item.method] || item.method}</span>
+                                <span className="text-sm text-muted-foreground">{item.count} {item.count === 1 ? 'payment' : 'payments'}</span>
                               </div>
                               <div className="h-2 bg-muted rounded-full overflow-hidden">
                                 <div 
@@ -755,7 +752,7 @@ export default function Reports() {
                           axisLine={false} 
                           tickLine={false}
                           tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
-                          tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`}
+                          tickFormatter={(value: number) => shortMoney(value)}
                         />
                         <YAxis 
                           type="category" 
@@ -773,7 +770,7 @@ export default function Reports() {
                           }}
                           formatter={(value: number) => [`Rs. ${value.toLocaleString()}`, 'Revenue']}
                         />
-                        <Bar dataKey="revenue" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
+                        <Bar dataKey="revenue" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} maxBarSize={32} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -784,13 +781,13 @@ export default function Reports() {
 
           {/* Outstanding Report */}
           <TabsContent value="outstanding" className="space-y-6">
-            <Card className="bg-gradient-to-r from-destructive to-destructive/80 text-destructive-foreground">
-              <CardContent className="p-6 flex items-center justify-between">
+            <Card>
+              <CardContent className="flex items-center justify-between p-5">
                 <div>
-                  <p className="text-sm text-foreground opacity-80">Total Outstanding</p>
-                  <p className="text-3xl font-bold text-foreground">Rs. {totalOutstanding.toLocaleString()}</p>
+                  <p className="text-sm text-muted-foreground">Total owed to the clinic</p>
+                  <p className="font-display text-3xl font-semibold text-destructive">Rs. {totalOutstanding.toLocaleString()}</p>
                 </div>
-                <AlertTriangle className="h-12 w-12 opacity-20" />
+                <AlertTriangle className="h-10 w-10 text-destructive/30" aria-hidden="true" />
               </CardContent>
             </Card>
 

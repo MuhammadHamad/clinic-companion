@@ -21,6 +21,16 @@ const toHHMM = (value: unknown) => {
   return s;
 };
 
+/** An invoice with money still owed, for the "Money owed" list on the Today page. */
+export type DashboardUnpaidInvoice = {
+  id: string;
+  invoice_number: string;
+  invoice_date: string;
+  balance: number;
+  patient_id: string;
+  patient_name: string;
+};
+
 export function useDashboard() {
   const defaultStats: DashboardStats = {
     today: {
@@ -61,6 +71,8 @@ export function useDashboard() {
             year: [],
             allTime: [],
           },
+          todayByMethod: {} as Record<string, number>,
+          unpaidInvoices: [] as DashboardUnpaidInvoice[],
         };
       }
 
@@ -83,7 +95,8 @@ export function useDashboard() {
         overdueResult,
         weekPaymentsResult,
         monthPaymentsTrendResult,
-        allTimePaymentsResult
+        allTimePaymentsResult,
+        unpaidListResult,
       ] = await Promise.all([
         // Today's appointments with patient info
         supabase
@@ -104,10 +117,10 @@ export function useDashboard() {
           .gte('created_at', `${today}T00:00:00`)
           .lte('created_at', `${today}T23:59:59`),
         
-        // Today's payments for revenue
+        // Today's payments for revenue, with the method for the "Collected today" split
         supabase
           .from('payments')
-          .select('amount')
+          .select('amount, payment_method')
           .eq('clinic_id', activeClinicId)
           .eq('payment_date', today),
         
@@ -186,7 +199,18 @@ export function useDashboard() {
           .from('payments')
           .select('amount, payment_date, created_at')
           .eq('clinic_id', activeClinicId)
-          .gte('payment_date', startOfAllTime)
+          .gte('payment_date', startOfAllTime),
+
+        // The oldest invoices with money still owed (archived patients and void invoices left out)
+        supabase
+          .from('invoices')
+          .select('id, invoice_number, invoice_date, balance, patient_id, patients!inner(first_name, last_name, status)')
+          .eq('clinic_id', activeClinicId)
+          .gt('balance', 0)
+          .eq('is_void', false)
+          .neq('patients.status', 'archived')
+          .order('invoice_date', { ascending: true })
+          .limit(6),
       ]);
 
       // Process appointments data
@@ -219,6 +243,21 @@ export function useDashboard() {
 
       // Process other data
       const todayRevenue = (todayPaymentsResult.data || []).reduce((sum, p) => sum + Number(p.amount), 0);
+      const todayByMethod: Record<string, number> = {};
+      for (const p of (todayPaymentsResult.data || []) as Array<{ amount: unknown; payment_method?: string | null }>) {
+        const method = p.payment_method || 'other';
+        todayByMethod[method] = (todayByMethod[method] || 0) + (Number(p.amount) || 0);
+      }
+      if (unpaidListResult.error) logger.error('Error fetching unpaid invoices for the dashboard:', unpaidListResult.error);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- joined row from Supabase, untyped in this project
+      const unpaidInvoices: DashboardUnpaidInvoice[] = ((unpaidListResult.data || []) as any[]).map((row) => ({
+        id: row.id,
+        invoice_number: row.invoice_number,
+        invoice_date: row.invoice_date,
+        balance: Number(row.balance) || 0,
+        patient_id: row.patient_id,
+        patient_name: `${row.patients?.first_name || ''} ${row.patients?.last_name || ''}`.trim() || 'Unknown patient',
+      }));
       const monthRevenue = (monthPaymentsResult.data || []).reduce((sum, p) => sum + Number(p.amount), 0);
       const yearRevenue = (yearPaymentsResult.data || []).reduce((sum, p: any) => sum + Number(p.amount), 0);
       const outstanding = (outstandingResult.data || []).reduce((sum, i) => sum + Number(i.balance), 0);
@@ -348,6 +387,8 @@ export function useDashboard() {
           year: yearSeries,
           allTime: allTimeSeries,
         },
+        todayByMethod,
+        unpaidInvoices,
       };
     } catch (error: any) {
       logger.error('Error fetching dashboard data:', error);
@@ -385,6 +426,8 @@ export function useDashboard() {
     todayAppointments: query.data?.todayAppointments ?? [],
     revenueData: query.data?.revenueData ?? [],
     revenueSeries: query.data?.revenueSeries ?? { week: [], month: [], year: [], allTime: [] },
+    todayByMethod: query.data?.todayByMethod ?? {},
+    unpaidInvoices: query.data?.unpaidInvoices ?? [],
     isLoading: query.isLoading && !query.data,
     isRefreshing: query.isFetching && !!query.data,
     lastUpdated,

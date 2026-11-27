@@ -61,3 +61,13 @@ export const parseAmount = (raw: string) => {
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   return Number(cleaned);
 };
+
+/** "45k", "1.4k", "2.5M" for chart axes, where full amounts would crowd each other. */
+export const shortMoney = (n: number) => {
+  const trim = (v: string) => v.replace(/\.0$/, '');
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `${trim((n / 1_000_000).toFixed(abs >= 10_000_000 ? 0 : 1))}M`;
+  if (abs >= 10_000) return `${Math.round(n / 1_000)}k`;
+  if (abs >= 1_000) return `${trim((n / 1_000).toFixed(1))}k`;
+  return String(Math.round(n));
+};

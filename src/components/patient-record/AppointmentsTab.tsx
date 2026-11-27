@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatDay, formatTime } from '@/lib/format';
 import type { PatientRecordSummary } from '@/hooks/api/usePatientRecord';
 import type { Appointment } from '@/types';
-import { CARD_TEXT_ACTION, ON_CARD_BUTTON, isUnmarked } from './helpers';
+import { CARD_TEXT_ACTION, isUnmarked } from './helpers';
 import { AppointmentStatusBadge } from './status';
 
 interface AppointmentsTabProps {
@@ -82,7 +82,7 @@ export function AppointmentsTab({ summary, canBook, onBook }: AppointmentsTabPro
               <Link to="/appointments">Open schedule</Link>
             </Button>
             {canBook && (
-              <Button variant="ghost" size="sm" className={ON_CARD_BUTTON} onClick={onBook}>
+              <Button variant="outline" size="sm" onClick={onBook}>
                 <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
                 Book appointment
               </Button>

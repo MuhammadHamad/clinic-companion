@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { formatDay, formatMoney } from '@/lib/format';
 import type { PatientRecord, PatientRecordSummary } from '@/hooks/api/usePatientRecord';
 import type { Invoice } from '@/types';
-import { ON_CARD_BUTTON, PAYMENT_METHOD_LABEL, invoiceSummary } from './helpers';
+import { PAYMENT_METHOD_LABEL, invoiceSummary } from './helpers';
 import { InvoiceStatusBadge } from './status';
 
 interface BillingTabProps {
@@ -59,7 +59,7 @@ export function BillingTab({ record, summary, canBill, onOpenInvoice, onPayInvoi
             Invoices
           </h2>
           {canBill && (
-            <Button variant="ghost" size="sm" className={ON_CARD_BUTTON} onClick={onNewInvoice}>
+            <Button variant="outline" size="sm" onClick={onNewInvoice}>
               <FilePlus2 className="mr-2 h-4 w-4" aria-hidden="true" />
               New invoice
             </Button>
@@ -94,7 +94,7 @@ export function BillingTab({ record, summary, canBill, onOpenInvoice, onPayInvoi
                         {owes && <span className="font-semibold text-destructive"> · {formatMoney(inv.balance)} due</span>}
                       </p>
                       {owes && (
-                        <Button variant="ghost" size="sm" className={ON_CARD_BUTTON} onClick={() => onPayInvoice(inv)}>
+                        <Button variant="outline" size="sm" onClick={() => onPayInvoice(inv)}>
                           Take payment
                         </Button>
                       )}
@@ -145,7 +145,7 @@ export function BillingTab({ record, summary, canBill, onOpenInvoice, onPayInvoi
                       </TableCell>
                       <TableCell className="text-right">
                         {inv.balance > 0.009 && !inv.is_void && (
-                          <Button variant="ghost" size="sm" className={ON_CARD_BUTTON} onClick={() => onPayInvoice(inv)}>
+                          <Button variant="outline" size="sm" onClick={() => onPayInvoice(inv)}>
                             Take payment
                           </Button>
                         )}

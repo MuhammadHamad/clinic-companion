@@ -1,27 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, FilePlus2, FileText, Loader2, MoreHorizontal, Search, Trash2 } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,917 +18,504 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { useInvoices, usePatients, useTreatmentTypes } from '@/hooks';
-import { invoiceSchema, paymentSchema, type InvoiceFormData, type PaymentFormData } from '@/lib/validation';
-import { 
-  Plus, 
-  Search, 
-  Eye, 
-  Printer,
-  DollarSign,
-  Filter,
-  Trash2,
-  CreditCard,
-} from 'lucide-react';
-import { Invoice, InvoiceItem, InvoiceStatus, PaymentMethod } from '@/types';
-import { useToast } from '@/hooks';
-import { cn } from '@/lib/utils';
-import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { InvoiceViewDialog } from '@/components/invoices/InvoiceViewDialog';
+import { PatientPickerDialog } from '@/components/invoices/PatientPickerDialog';
+import { NewInvoiceSheet } from '@/components/patient-record/NewInvoiceSheet';
+import { TakePaymentSheet } from '@/components/patient-record/TakePaymentSheet';
+import { InvoiceStatusBadge } from '@/components/patient-record/status';
+import { invoiceSummary } from '@/components/patient-record/helpers';
+import { useInvoices, usePatients, useToast } from '@/hooks';
+import { formatDay, formatMoney, todayIso } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { Invoice, Patient } from '@/types';
 
-const INVOICE_CREATE_DRAFT_STORAGE_KEY = 'cc_invoice_create_invoices_v1';
+type Filter = 'all' | 'open' | 'overdue' | 'paid' | 'void';
 
-function readInvoiceCreateDraft(): {
-  open: boolean;
-  form: {
-    patient_id: string;
-    items: InvoiceItem[];
-    discount_amount: number;
-    tax_amount: number;
-    payment_terms: string;
-    notes: string;
-  };
-} | null {
-  try {
-    const raw = sessionStorage.getItem(INVOICE_CREATE_DRAFT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as any;
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.open !== true) return null;
-    return {
-      open: true,
-      form: {
-        patient_id: typeof parsed.form?.patient_id === 'string' ? parsed.form.patient_id : '',
-        items: Array.isArray(parsed.form?.items) ? (parsed.form.items as InvoiceItem[]) : [],
-        discount_amount: Number(parsed.form?.discount_amount || 0),
-        tax_amount: Number(parsed.form?.tax_amount || 0),
-        payment_terms: typeof parsed.form?.payment_terms === 'string' ? parsed.form.payment_terms : '',
-        notes: typeof parsed.form?.notes === 'string' ? parsed.form.notes : '',
-      },
-    };
-  } catch {
-    return null;
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'open', label: 'Unpaid' },
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'void', label: 'Void' },
+];
+
+const PAGE_SIZE = 25;
+
+const owes = (inv: Invoice) => !inv.is_void && inv.balance > 0.009;
+
+const matchesFilter = (inv: Invoice, filter: Filter) => {
+  switch (filter) {
+    case 'open':
+      return owes(inv);
+    case 'overdue':
+      return !inv.is_void && inv.status === 'overdue';
+    case 'paid':
+      return !inv.is_void && inv.balance <= 0.009 && inv.total_amount > 0;
+    case 'void':
+      return !!inv.is_void;
+    default:
+      return true;
   }
-}
-
-const statusColors: Record<InvoiceStatus, string> = {
-  draft: 'bg-muted text-muted-foreground',
-  unpaid: 'bg-financial-unpaid/10 text-financial-unpaid border-financial-unpaid/20',
-  partial: 'bg-financial-partial/10 text-financial-partial border-financial-partial/20',
-  paid: 'bg-financial-paid/10 text-financial-paid border-financial-paid/20',
-  overdue: 'bg-financial-overdue/10 text-financial-overdue border-financial-overdue/20',
 };
 
 export default function Invoices() {
-  const { invoices, isLoading, fetchInvoices, createInvoice, recordPayment, updateInvoiceDiscount, deleteInvoice } = useInvoices();
+  const { invoices, isLoading, isRefreshing, fetchInvoices, fetchInvoiceById, createInvoice, recordPayment, updateInvoiceDiscount, deleteInvoice } = useInvoices();
   const { patients } = usePatients();
-  const { treatmentTypes } = useTreatmentTypes();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [isViewOpen, setIsViewOpen] = useState(false);
-  const [isPaymentOpen, setIsPaymentOpen] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
-  const { toast } = useToast();
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 20;
-
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [invoiceToDelete, setInvoiceToDelete] = useState<Invoice | null>(null);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [page, setPage] = useState(1);
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [payFor, setPayFor] = useState<Invoice | null>(null);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [invoiceFor, setInvoiceFor] = useState<Patient | null>(null);
+  const [toDelete, setToDelete] = useState<Invoice | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [formData, setFormData] = useState(() => {
-    const draft = readInvoiceCreateDraft();
-    const base = {
-      patient_id: '',
-      items: [{ description: '', quantity: 1, unit_price: 0, total: 0 }] as InvoiceItem[],
-      discount_amount: 0,
-      tax_amount: 0,
-      payment_terms: '',
-      notes: '',
-    };
-
-    if (!draft) return base;
-    const safeItems = (draft.form.items || []).filter(Boolean);
-    return {
-      patient_id: draft.form.patient_id || '',
-      items: safeItems.length ? safeItems : base.items,
-      discount_amount: Number(draft.form.discount_amount || 0),
-      tax_amount: Number(draft.form.tax_amount || 0),
-      payment_terms: draft.form.payment_terms || '',
-      notes: draft.form.notes || '',
-    };
-  });
-
-  useEffect(() => {
-    const draft = readInvoiceCreateDraft();
-    if (!draft) return;
-    setIsFormOpen(true);
-  }, []);
-
-  useEffect(() => {
-    try {
-      if (!isFormOpen) {
-        sessionStorage.removeItem(INVOICE_CREATE_DRAFT_STORAGE_KEY);
-        return;
-      }
-
-      sessionStorage.setItem(
-        INVOICE_CREATE_DRAFT_STORAGE_KEY,
-        JSON.stringify({
-          open: true,
-          form: formData,
-          updatedAt: Date.now(),
-        }),
-      );
-    } catch {
-      // ignore
-    }
-  }, [formData, isFormOpen]);
-
-  const [paymentData, setPaymentData] = useState({
-    amount: 0,
-    payment_method: undefined as PaymentMethod | undefined,
-    reference_number: '',
-    notes: '',
-    requestId: '',
-  });
-  const [isPaymentSubmitting, setIsPaymentSubmitting] = useState(false);
-
-  const totalOutstanding = invoices
-    .filter(i => i.status !== 'paid')
-    .reduce((sum, i) => sum + i.balance, 0);
-
-  const filteredInvoices = invoices.filter(invoice => {
-    const matchesSearch = 
-      invoice.invoice_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (invoice.patient?.first_name && invoice.patient.first_name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (invoice.patient?.last_name && invoice.patient.last_name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (invoice.patient?.phone && invoice.patient.phone.includes(searchQuery));
-    
-    const matchesStatus = statusFilter === 'all' || invoice.status === statusFilter;
-    
-    return matchesSearch && matchesStatus;
-  });
-
-  // Pagination calculations
-  const totalInvoices = filteredInvoices.length;
-  const totalPages = Math.ceil(totalInvoices / pageSize);
-  const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalInvoices);
-  const currentPageInvoices = filteredInvoices.slice(startIndex, endIndex);
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter]);
-
+  // Links into this page: ?q= fills the search, ?patientId= starts an invoice for that patient.
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const q = params.get('q');
-    if (q && q !== searchQuery) setSearchQuery(q);
-  }, [location.search, searchQuery]);
-
-  const openCreateForm = () => {
-    setFormData({
-      patient_id: '',
-      items: [{ id: '1', invoice_id: '', description: '', quantity: 1, unit_price: 0, total: 0 }],
-      discount_amount: 0,
-      tax_amount: 0,
-      payment_terms: '',
-      notes: '',
-    });
-    setIsFormOpen(true);
-  };
-
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
     const patientId = params.get('patientId');
-    if (!patientId) return;
-
-    setFormData((prev) => ({
-      ...prev,
-      patient_id: patientId,
-      items: prev.items?.length
-        ? prev.items
-        : [{ id: '1', invoice_id: '', description: '', quantity: 1, unit_price: 0, total: 0 }],
-    }));
-    setIsFormOpen(true);
-
-    params.delete('patientId');
-    const nextSearch = params.toString();
-    navigate({ pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' }, { replace: true });
-  }, [location.pathname, location.search, navigate]);
-
-  const openViewDialog = (invoice: Invoice) => {
-    setSelectedInvoice(invoice);
-    setIsViewOpen(true);
-  };
-
-  const openPaymentDialog = (invoice: Invoice) => {
-    setSelectedInvoice(invoice);
-    setPaymentData({
-      amount: invoice.balance,
-      payment_method: undefined,
-      reference_number: '',
-      notes: '',
-      // One id per dialog: saving twice from the same dialog records one payment.
-      requestId: crypto.randomUUID(),
-    });
-    setIsPaymentOpen(true);
-  };
-
-  const handleUpdateDiscount = async (invoice: Invoice, discountAmount: number) => {
-    const result = await updateInvoiceDiscount(invoice.id, discountAmount);
-    if (result.success) {
-      toast({
-        title: 'Invoice Updated',
-        description: 'Discount has been updated successfully',
-      });
-      setSelectedInvoice((prev) => (prev && prev.id === invoice.id ? { ...prev, discount_amount: discountAmount } : prev));
-    } else {
-      toast({
-        title: 'Error',
-        description: result.error || 'Failed to update invoice',
-        variant: 'destructive',
-      });
+    if (q) setSearch(q);
+    if (patientId) {
+      const patient = patients.find((p) => p.id === patientId);
+      if (!patient) return; // wait for the list of patients
+      setInvoiceFor(patient);
     }
-  };
-
-  const addItem = () => {
-    setFormData({
-      ...formData,
-      items: [...formData.items, { id: String(Date.now()), invoice_id: '', description: '', quantity: 1, unit_price: 0, total: 0 }],
-    });
-  };
-
-  const updateItem = (index: number, field: keyof InvoiceItem, value: string | number) => {
-    const newItems = [...formData.items];
-    (newItems[index] as any)[field] = value;
-    if (field === 'quantity' || field === 'unit_price') {
-      newItems[index].total = newItems[index].quantity * newItems[index].unit_price;
+    if (q || patientId) {
+      params.delete('q');
+      params.delete('patientId');
+      const next = params.toString();
+      navigate({ pathname: location.pathname, search: next ? `?${next}` : '' }, { replace: true });
     }
-    setFormData({ ...formData, items: newItems });
+  }, [location.pathname, location.search, navigate, patients]);
+
+  useEffect(() => setPage(1), [search, filter]);
+
+  const afterMoneyChange = async () => {
+    await fetchInvoices();
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['patient-record'] });
   };
 
-  const removeItem = (index: number) => {
-    if (formData.items.length > 1) {
-      setFormData({
-        ...formData,
-        items: formData.items.filter((_, i) => i !== index),
-      });
+  const totals = useMemo(() => {
+    const monthStart = `${todayIso().slice(0, 7)}-01`;
+    let owed = 0;
+    let overdueCount = 0;
+    let overdueAmount = 0;
+    let invoicedThisMonth = 0;
+    for (const inv of invoices) {
+      if (inv.is_void) continue;
+      if (inv.balance > 0.009) owed += inv.balance;
+      if (inv.status === 'overdue') {
+        overdueCount += 1;
+        overdueAmount += inv.balance;
+      }
+      if (inv.invoice_date >= monthStart) invoicedThisMonth += inv.total_amount;
     }
-  };
+    return { owed, overdueCount, overdueAmount, invoicedThisMonth };
+  }, [invoices]);
 
-  const openDeleteDialog = (invoice: Invoice) => {
-    setInvoiceToDelete(invoice);
-    setIsDeleteOpen(true);
-  };
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    return invoices
+      .filter((inv) => matchesFilter(inv, filter))
+      .filter((inv) => {
+        if (!q) return true;
+        const name = `${inv.patient?.first_name || ''} ${inv.patient?.last_name || ''}`.toLowerCase();
+        return (
+          inv.invoice_number.toLowerCase().includes(q) ||
+          name.includes(q) ||
+          (inv.patient?.patient_number || '').toLowerCase().includes(q) ||
+          (digits.length >= 3 && (inv.patient?.phone || '').replace(/\D/g, '').includes(digits))
+        );
+      })
+      .sort((a, b) => `${b.invoice_date} ${b.created_at}`.localeCompare(`${a.invoice_date} ${a.created_at}`));
+  }, [invoices, filter, search]);
 
-  const confirmDeleteInvoice = async () => {
-    if (!invoiceToDelete) return;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const start = (page - 1) * PAGE_SIZE;
+  const pageRows = filtered.slice(start, start + PAGE_SIZE);
+  const viewed = viewId ? invoices.find((inv) => inv.id === viewId) || null : null;
+
+  const patientName = (inv: Invoice) => (inv.patient ? `${inv.patient.first_name} ${inv.patient.last_name}`.trim() : 'Unknown patient');
+
+  const confirmDelete = async () => {
+    if (!toDelete || isDeleting) return;
     setIsDeleting(true);
-
-    const result = await deleteInvoice(invoiceToDelete.id);
-
-    if (result.success) {
-      toast({
-        title: 'Invoice deleted',
-        description: 'The invoice has been removed successfully.',
-      });
-      setIsDeleteOpen(false);
-      setInvoiceToDelete(null);
-    } else {
-      toast({
-        title: 'Error',
-        description: result.error || 'Failed to delete invoice',
-        variant: 'destructive',
-      });
-    }
-
+    const result = await deleteInvoice(toDelete.id);
     setIsDeleting(false);
-  };
-
-  const calculateTotals = () => {
-    const subtotal = formData.items.reduce((sum, item) => sum + item.total, 0);
-    const total = subtotal - formData.discount_amount + formData.tax_amount;
-    return { subtotal, total };
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    // Validate form data with Zod
-    const validationResult = invoiceSchema.safeParse(formData);
-    if (!validationResult.success) {
-      const errorMessages = validationResult.error.errors.map(err => err.message).join('. ');
-      toast({
-        title: 'Validation Error',
-        description: errorMessages,
-        variant: 'destructive',
-      });
+    if (!result.success) {
+      toast({ title: 'Could not delete the invoice', description: result.error || 'Try again.', variant: 'destructive' });
       return;
     }
+    toast({ title: 'Invoice deleted', description: toDelete.invoice_number });
+    setToDelete(null);
+    await afterMoneyChange();
+  };
 
-    const { subtotal, total } = calculateTotals();
-    
-    const result = await createInvoice({
-      patient_id: formData.patient_id,
-      items: formData.items.filter(i => i.description),
-      discount_amount: formData.discount_amount,
-      tax_amount: formData.tax_amount,
-      payment_terms: formData.payment_terms,
-      notes: formData.notes,
-    });
+  const rowMenu = (inv: Invoice) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`More for ${inv.invoice_number}`}>
+          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onSelect={() => setViewId(inv.id)}>
+          <FileText className="mr-2 h-4 w-4" aria-hidden="true" />
+          Open invoice
+        </DropdownMenuItem>
+        {inv.patient_id && (
+          <DropdownMenuItem asChild>
+            <Link to={`/patients/${inv.patient_id}?tab=billing`}>
+              <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />
+              Open patient
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {inv.amount_paid <= 0.009 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setToDelete(inv)} className="text-destructive focus:text-destructive">
+              <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+              Delete invoice
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
-    if (result.success) {
-      setIsFormOpen(false);
-      try {
-        sessionStorage.removeItem(INVOICE_CREATE_DRAFT_STORAGE_KEY);
-      } catch {
-        // ignore
+  const header = (
+    <Header
+      title="Billing"
+      subtitle="Every invoice and what is still owed"
+      actions={
+        <Button onClick={() => setIsPickerOpen(true)}>
+          <FilePlus2 className="mr-2 h-4 w-4" aria-hidden="true" />
+          New invoice
+        </Button>
       }
-      toast({
-        title: 'Invoice Created',
-        description: `Invoice created for Rs. ${total.toLocaleString()}`,
-      });
-    } else {
-      toast({
-        title: 'Error',
-        description: result.error,
-        variant: 'destructive',
-      });
-    }
-  };
+    />
+  );
 
-  const handlePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!selectedInvoice) return;
-    if (isPaymentSubmitting) return;
-
-    // Validate payment data with Zod
-    const validationResult = paymentSchema.safeParse(paymentData);
-    if (!validationResult.success) {
-      const errorMessages = validationResult.error.errors.map(err => err.message).join('. ');
-      toast({
-        title: 'Validation Error',
-        description: errorMessages,
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    if (paymentData.amount > selectedInvoice.balance + 0.009) {
-      toast({
-        title: 'Validation Error',
-        description: `Amount is more than the remaining balance of Rs. ${selectedInvoice.balance.toLocaleString()}`,
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    setIsPaymentSubmitting(true);
-    try {
-      const result = await recordPayment(selectedInvoice.id, {
-        amount: paymentData.amount,
-        payment_method: paymentData.payment_method,
-        reference_number: paymentData.reference_number,
-        notes: paymentData.notes,
-        requestId: paymentData.requestId,
-      });
-
-      if (result.success) {
-        setIsPaymentOpen(false);
-        setSelectedInvoice(null);
-        setPaymentData({ amount: 0, payment_method: undefined, reference_number: '', notes: '', requestId: '' });
-        toast({
-          title: 'Payment Updated',
-          description: 'Payment has been updated successfully',
-        });
-        await fetchInvoices();
-      } else {
-        toast({
-          title: 'Error',
-          description: result.error || 'Failed to update payment',
-          variant: 'destructive',
-        });
-      }
-    } finally {
-      setIsPaymentSubmitting(false);
-    }
-  };
+  if (isLoading && invoices.length === 0) {
+    return (
+      <div className="min-h-screen">
+        {header}
+        <div className="space-y-4 p-4 sm:p-6" aria-busy="true" aria-label="Loading invoices">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-20 rounded-xl" />
+            ))}
+          </div>
+          <Skeleton className="h-96 w-full rounded-xl" />
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <TooltipProvider>
-      <div className="min-h-screen">
-        <Header title="Invoices" subtitle="Manage billing and payments" />
-      
-      <div className="p-4 sm:p-6 space-y-6 animate-fade-in">
-        {/* Outstanding Summary */}
-        <Card className="bg-gradient-to-r from-primary to-primary/80 text-primary-foreground">
-          <CardContent className="p-4 sm:p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm text-foreground opacity-80">Total Outstanding</p>
-              <p className="text-2xl sm:text-3xl font-bold text-foreground">Rs. {totalOutstanding.toLocaleString()}</p>
-            </div>
-            <DollarSign className="h-10 w-10 sm:h-12 sm:w-12 opacity-20" />
-          </CardContent>
-        </Card>
+    <div className="min-h-screen">
+      {header}
 
-        {/* Actions Bar */}
-        <div className="invoices-actions-bar flex flex-col gap-4">
-          <div className="invoices-actions-row flex flex-col sm:flex-row gap-3">
-            <div className="invoices-search relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by invoice # or patient..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="invoices-status-trigger w-full sm:w-36">
-                <Filter className="h-4 w-4 mr-2" />
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="unpaid">Unpaid</SelectItem>
-                <SelectItem value="partial">Partial</SelectItem>
-                <SelectItem value="paid">Paid</SelectItem>
-                <SelectItem value="overdue">Overdue</SelectItem>
-              </SelectContent>
-            </Select>
+      <div className="space-y-4 p-4 sm:p-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => setFilter('open')}
+            className="rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-[hsl(var(--border-hover))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <p className="text-sm text-muted-foreground">Owed to the clinic</p>
+            <p className={cn('mt-1 font-display text-2xl font-semibold', totals.owed > 0 ? 'text-destructive' : 'text-foreground')}>{formatMoney(totals.owed)}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter('overdue')}
+            className="rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-[hsl(var(--border-hover))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <p className="text-sm text-muted-foreground">Overdue</p>
+            <p className="mt-1 font-display text-2xl font-semibold text-foreground">
+              {totals.overdueCount} {totals.overdueCount === 1 ? 'invoice' : 'invoices'}
+            </p>
+            {totals.overdueCount > 0 && <p className="text-xs text-muted-foreground">{formatMoney(totals.overdueAmount)} due</p>}
+          </button>
+          <div className="rounded-xl border border-border bg-card p-4">
+            <p className="text-sm text-muted-foreground">Invoiced this month</p>
+            <p className="mt-1 font-display text-2xl font-semibold text-foreground">{formatMoney(totals.invoicedThisMonth)}</p>
           </div>
-          <Button onClick={openCreateForm} className="w-full sm:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            Create Invoice
-          </Button>
         </div>
 
-        <style>{`
-          @media (hover: hover) and (pointer: fine) {
-            .invoices-actions-bar {
-              flex-direction: row;
-              align-items: center;
-            }
-            .invoices-actions-row {
-              flex: 1;
-              flex-direction: row;
-              align-items: center;
-            }
-            .invoices-search {
-              flex: 0 1 36rem;
-              max-width: 36rem;
-            }
-            .invoices-status-trigger {
-              width: 9rem;
-            }
-            .invoices-actions-bar > button {
-              width: auto !important;
-              white-space: nowrap;
-            }
-          }
-        `}</style>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1 sm:max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label="Search invoices"
+              placeholder="Invoice number, patient name or phone"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <div role="group" aria-label="Show" className="inline-flex w-fit flex-wrap rounded-md border border-border bg-muted p-0.5">
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={filter === f.key}
+                onClick={() => setFilter(f.key)}
+                className={cn(
+                  'rounded px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  filter === f.key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          {isRefreshing && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Updating" />}
+        </div>
 
-        {/* Invoices Table */}
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
-          <div className="overflow-x-auto">
-            <Table>
+        {pageRows.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card px-6 py-12 text-center">
+            <p className="font-medium text-foreground">
+              {search.trim() ? `No invoice matches “${search.trim()}”.` : invoices.length === 0 ? 'No invoices yet.' : 'No invoices in this view.'}
+            </p>
+            {invoices.length === 0 ? (
+              <Button className="mt-4" onClick={() => setIsPickerOpen(true)}>
+                <FilePlus2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                Create the first invoice
+              </Button>
+            ) : (
+              (search.trim() || filter !== 'all') && (
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => {
+                    setSearch('');
+                    setFilter('all');
+                  }}
+                >
+                  Show all invoices
+                </Button>
+              )
+            )}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <ul className="divide-y divide-border md:hidden">
+              {pageRows.map((inv) => (
+                <li key={inv.id} className="space-y-1.5 px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <button type="button" onClick={() => setViewId(inv.id)} className="font-semibold text-primary hover:underline">
+                      {inv.invoice_number}
+                    </button>
+                    <InvoiceStatusBadge invoice={inv} />
+                  </div>
+                  <p className="truncate text-sm text-foreground">{patientName(inv)}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {formatDay(inv.invoice_date)} · {invoiceSummary(inv)}
+                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm">
+                      {formatMoney(inv.total_amount)} <span className="text-muted-foreground">total</span>
+                      {owes(inv) && <span className="font-semibold text-destructive"> · {formatMoney(inv.balance)} due</span>}
+                    </p>
+                    <div className="flex items-center gap-1">
+                      {owes(inv) && inv.patient && (
+                        <Button variant="outline" size="sm" onClick={() => setPayFor(inv)}>
+                          Take payment
+                        </Button>
+                      )}
+                      {rowMenu(inv)}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <Table className="hidden md:table">
               <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead className="font-semibold whitespace-nowrap">Invoice #</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Patient</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Date</TableHead>
-                  <TableHead className="font-semibold text-right whitespace-nowrap">Total</TableHead>
-                  <TableHead className="font-semibold text-right whitespace-nowrap">Paid</TableHead>
-                  <TableHead className="font-semibold text-right whitespace-nowrap">Balance</TableHead>
-                  <TableHead className="font-semibold whitespace-nowrap">Status</TableHead>
-                  <TableHead className="font-semibold text-right whitespace-nowrap">Actions</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Invoice</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Patient</TableHead>
+                  <TableHead>For</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Due</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
-            <TableBody>
-              {currentPageInvoices.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
-                    {totalInvoices === 0 ? 'No invoices found' : 'No invoices on this page'}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                currentPageInvoices.map((invoice) => (
-                  <TableRow key={invoice.id} className="data-table-row">
-                    <TableCell className="font-medium text-primary">{invoice.invoice_number}</TableCell>
+              <TableBody>
+                {pageRows.map((inv) => (
+                  <TableRow key={inv.id}>
+                    <TableCell className="whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setViewId(inv.id)}
+                        className="font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {inv.invoice_number}
+                      </button>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{formatDay(inv.invoice_date)}</TableCell>
+                    <TableCell className="max-w-[12rem]">
+                      {inv.patient_id ? (
+                        <Link to={`/patients/${inv.patient_id}?tab=billing`} className="block truncate text-foreground hover:text-primary hover:underline">
+                          {patientName(inv)}
+                        </Link>
+                      ) : (
+                        patientName(inv)
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-[12rem] truncate text-muted-foreground" title={(inv.items || []).map((i) => i.description).join(', ')}>
+                      {invoiceSummary(inv)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">{formatMoney(inv.total_amount)}</TableCell>
+                    <TableCell className={cn('whitespace-nowrap text-right', owes(inv) ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                      {owes(inv) ? formatMoney(inv.balance) : '-'}
+                    </TableCell>
                     <TableCell>
-                      {invoice.patient?.first_name} {invoice.patient?.last_name}
+                      <InvoiceStatusBadge invoice={inv} />
                     </TableCell>
-                    <TableCell>{invoice.invoice_date}</TableCell>
-                    <TableCell className="text-right font-medium">
-                      Rs. {invoice.total_amount.toLocaleString()}
-                    </TableCell>
-                    <TableCell className="text-right text-success">
-                      Rs. {invoice.amount_paid.toLocaleString()}
-                    </TableCell>
-                    <TableCell className={cn(
-                      'text-right font-medium',
-                      invoice.balance > 0 ? 'text-destructive' : 'text-foreground'
-                    )}>
-                      Rs. {invoice.balance.toLocaleString()}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className={cn('capitalize', statusColors[invoice.status])}>
-                        {invoice.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openViewDialog(invoice)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>View</p>
-                          </TooltipContent>
-                        </Tooltip>
-                        {invoice.status !== 'paid' && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openPaymentDialog(invoice)}
-                              >
-                                <CreditCard className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>Payment</p>
-                            </TooltipContent>
-                          </Tooltip>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        {owes(inv) && inv.patient && (
+                          <Button variant="outline" size="sm" onClick={() => setPayFor(inv)}>
+                            Take payment
+                          </Button>
                         )}
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <Printer className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>Print</p>
-                          </TooltipContent>
-                        </Tooltip>
-                        {invoice.status !== 'paid' && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openDeleteDialog(invoice)}
-                              >
-                                <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>Delete</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
+                        {rowMenu(inv)}
                       </div>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
 
-        {/* Pagination */}
-        {totalInvoices > 0 && (
+        {filtered.length > PAGE_SIZE && (
           <DataTablePagination
-            currentPage={currentPage}
+            currentPage={page}
             totalPages={totalPages}
-            startIndex={startIndex}
-            endIndex={endIndex}
-            totalItems={totalInvoices}
-            onPageChange={setCurrentPage}
+            startIndex={start}
+            endIndex={Math.min(start + PAGE_SIZE, filtered.length)}
+            totalItems={filtered.length}
+            onPageChange={setPage}
           />
         )}
       </div>
 
-      {/* Create Invoice Dialog */}
-      <Dialog
-        open={isFormOpen}
-        onOpenChange={(open) => {
-          setIsFormOpen(open);
-          if (!open) {
-            try {
-              sessionStorage.removeItem(INVOICE_CREATE_DRAFT_STORAGE_KEY);
-            } catch {
-              // ignore
-            }
-          }
-        }}
-      >
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Create Invoice</DialogTitle>
-            <DialogDescription>Create a new invoice for a patient</DialogDescription>
-          </DialogHeader>
-          
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <label className="form-label">Patient *</label>
-              <Select value={formData.patient_id} onValueChange={(v) => setFormData({...formData, patient_id: v})}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a patient" />
-                </SelectTrigger>
-                <SelectContent>
-                  {patients.filter(p => p.status === 'active').map(patient => (
-                    <SelectItem key={patient.id} value={patient.id}>
-                      {patient.first_name} {patient.last_name} ({patient.patient_number})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Line Items */}
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <label className="form-label mb-0">Items</label>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                      <Plus className="h-4 w-4 mr-1" />
-                      Add Item
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>Add Item</p>
-                  </TooltipContent>
-                </Tooltip>
-              </div>
-              
-              {formData.items.map((item, index) => (
-                <div key={index} className="grid grid-cols-12 gap-2 items-end">
-                  <div className="col-span-4">
-                    <Select 
-                      value={item.description} 
-                      onValueChange={(v) => {
-                        const treatment = treatmentTypes.find(t => t.name === v);
-                        updateItem(index, 'description', v);
-                        if (treatment) {
-                          updateItem(index, 'unit_price', treatment.default_price);
-                        }
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select treatment" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {treatmentTypes.map(type => (
-                          <SelectItem key={type.id} value={type.name}>
-                            {type.name} - Rs. {type.default_price.toLocaleString()}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="col-span-2">
-                    <Input
-                      type="number"
-                      min="1"
-                      value={item.quantity || ''}
-                      onChange={(e) => updateItem(index, 'quantity', e.target.value === '' ? 1 : parseInt(e.target.value))}
-                      placeholder="1"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <Input
-                      type="number"
-                      min="0"
-                      value={item.unit_price || ''}
-                      onChange={(e) => updateItem(index, 'unit_price', e.target.value === '' ? 0 : parseFloat(e.target.value))}
-                      placeholder="0"
-                    />
-                  </div>
-                  <div className="col-span-2 text-right font-medium py-2">
-                    Rs. {item.total.toLocaleString()}
-                  </div>
-                  <div className="col-span-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button 
-                          type="button" 
-                          variant="ghost" 
-                          size="icon"
-                          onClick={() => removeItem(index)}
-                          disabled={formData.items.length === 1}
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Remove</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Totals */}
-            <div className="border-t border-border pt-4 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span>Subtotal</span>
-                <span className="font-medium">Rs. {calculateTotals().subtotal.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span>Discount</span>
-                <Input
-                  type="number"
-                  min="0"
-                  value={formData.discount_amount || ''}
-                  onChange={(e) => setFormData({...formData, discount_amount: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
-                  className="w-32 text-right"
-                  placeholder="0"
-                />
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span>Tax</span>
-                <Input
-                  type="number"
-                  min="0"
-                  value={formData.tax_amount || ''}
-                  onChange={(e) => setFormData({...formData, tax_amount: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
-                  className="w-32 text-right"
-                  placeholder="0"
-                />
-              </div>
-              <div className="flex justify-between text-lg font-bold pt-2 border-t border-border">
-                <span>Total</span>
-                <span>Rs. {calculateTotals().total.toLocaleString()}</span>
-              </div>
-            </div>
-
-            <div>
-              <label className="form-label">Notes</label>
-              <Textarea
-                value={formData.notes}
-                onChange={(e) => setFormData({...formData, notes: e.target.value})}
-                placeholder="Additional notes"
-                rows={2}
-              />
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setIsFormOpen(false);
-                  try {
-                    sessionStorage.removeItem(INVOICE_CREATE_DRAFT_STORAGE_KEY);
-                  } catch {
-                    // ignore
-                  }
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit">Create Invoice</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
       <InvoiceViewDialog
-        open={isViewOpen}
-        onOpenChange={setIsViewOpen}
-        invoice={selectedInvoice}
-        onUpdatePayment={(inv) => {
-          setIsViewOpen(false);
-          openPaymentDialog(inv);
+        presentation="panel"
+        paymentLabel="Take payment"
+        open={!!viewed}
+        onOpenChange={(open) => {
+          if (!open) setViewId(null);
         }}
-        onUpdateDiscount={handleUpdateDiscount}
+        invoice={viewed}
+        onUpdatePayment={(inv) => {
+          setViewId(null);
+          setPayFor(inv);
+        }}
+        onUpdateDiscount={async (inv, amount) => {
+          const result = await updateInvoiceDiscount(inv.id, amount);
+          if (!result.success) {
+            toast({ title: 'Could not save the discount', description: result.error, variant: 'destructive' });
+            return false;
+          }
+          toast({ title: 'Discount saved' });
+          await afterMoneyChange();
+          return true;
+        }}
       />
 
-      {/* Update Payment Dialog */}
-      <Dialog open={isPaymentOpen} onOpenChange={setIsPaymentOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Update Payment</DialogTitle>
-            <DialogDescription>
-              Invoice {selectedInvoice?.invoice_number} • Balance: Rs. {selectedInvoice?.balance.toLocaleString()}
-            </DialogDescription>
-          </DialogHeader>
-          
-          <form onSubmit={handlePayment} className="space-y-4">
-            <div>
-              <label className="form-label">Amount *</label>
-              <Input
-                type="number"
-                min="0"
-                max={selectedInvoice?.balance}
-                value={paymentData.amount || ''}
-                onChange={(e) => setPaymentData({...paymentData, amount: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
-                placeholder="0"
-                required
-              />
-            </div>
+      {payFor?.patient && (
+        <TakePaymentSheet
+          open={!!payFor}
+          onOpenChange={(open) => {
+            if (!open) setPayFor(null);
+          }}
+          patient={payFor.patient}
+          unpaidInvoices={[payFor]}
+          initialInvoiceId={payFor.id}
+          recordPayment={recordPayment}
+          onSaved={afterMoneyChange}
+        />
+      )}
 
-            <div>
-              <label className="form-label">Payment Method *</label>
-              <Select value={paymentData.payment_method} onValueChange={(v) => setPaymentData({...paymentData, payment_method: v as PaymentMethod})}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select method" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="cash">Cash</SelectItem>
-                  <SelectItem value="card">Card</SelectItem>
-                  <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="form-label">Reference Number</label>
-              <Input
-                value={paymentData.reference_number}
-                onChange={(e) => setPaymentData({...paymentData, reference_number: e.target.value})}
-                placeholder="Transaction ID, etc."
-              />
-            </div>
-
-            <div>
-              <label className="form-label">Notes</label>
-              <Textarea
-                value={paymentData.notes}
-                onChange={(e) => setPaymentData({...paymentData, notes: e.target.value})}
-                placeholder="Additional notes"
-                rows={2}
-              />
-            </div>
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsPaymentOpen(false)} disabled={isPaymentSubmitting}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isPaymentSubmitting}>
-                {isPaymentSubmitting ? 'Saving…' : 'Update Payment'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog
-        open={isDeleteOpen}
-        onOpenChange={(open) => {
-          if (isDeleting) return;
-          setIsDeleteOpen(open);
-          if (!open) setInvoiceToDelete(null);
+      <PatientPickerDialog
+        open={isPickerOpen}
+        onOpenChange={setIsPickerOpen}
+        patients={patients}
+        title="New invoice for…"
+        onPick={(patient) => {
+          setIsPickerOpen(false);
+          setInvoiceFor(patient);
         }}
-      >
+      />
+
+      {invoiceFor && (
+        <NewInvoiceSheet
+          open={!!invoiceFor}
+          onOpenChange={(open) => {
+            if (!open) setInvoiceFor(null);
+          }}
+          patient={invoiceFor}
+          createInvoice={createInvoice}
+          onSaved={async (invoiceId, takePayment) => {
+            await afterMoneyChange();
+            if (takePayment && invoiceId) {
+              const fresh = await fetchInvoiceById(invoiceId);
+              if (fresh.success && fresh.data) setPayFor(fresh.data);
+            }
+          }}
+        />
+      )}
+
+      <AlertDialog open={!!toDelete} onOpenChange={(open) => !open && !isDeleting && setToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete invoice</AlertDialogTitle>
+            <AlertDialogTitle>Delete {toDelete?.invoice_number}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {invoiceToDelete
-                ? `Are you sure you want to delete invoice ${invoiceToDelete.invoice_number}? This action cannot be undone.`
-                : 'Are you sure you want to delete this invoice? This action cannot be undone.'}
+              This removes the invoice for {toDelete ? patientName(toDelete) : ''} for good. Only an invoice with no payments can be deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeleting}>Keep it</AlertDialogCancel>
             <AlertDialogAction
-              disabled={isDeleting || !invoiceToDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={(e) => {
                 e.preventDefault();
-                confirmDeleteInvoice();
+                void confirmDelete();
               }}
+              disabled={isDeleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Delete
+              {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              Delete invoice
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-        </div>
-      </div>
-    </TooltipProvider>
+    </div>
   );
 }

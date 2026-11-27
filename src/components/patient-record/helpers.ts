@@ -17,14 +17,6 @@ export const PAYMENT_METHOD_LABEL: Record<string, string> = {
   bank_transfer: 'Bank transfer',
 };
 
-/**
- * Classes for a quiet button that sits on a card. Use with `variant="ghost"`.
- * The theme's outline button is filled with the card's own colour in the dark theme, so on a card it
- * fades away and reads as plain text. This gives it a fill and an edge that show in both themes.
- */
-export const ON_CARD_BUTTON =
-  'border border-[hsl(var(--border-hover))] bg-muted text-foreground hover:border-muted-foreground/60 hover:bg-muted hover:text-foreground';
-
 /** Classes for a text action on a card ("View all", "Edit"). Use with `variant="link"` so it reads as a link. */
 export const CARD_TEXT_ACTION = 'h-auto px-0 py-1';
 

@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import { PAYMENT_METHOD_LABEL } from '@/components/patient-record/helpers';
 
 const COLORS = ['hsl(217, 91%, 60%)', 'hsl(160, 84%, 39%)', 'hsl(38, 92%, 50%)', 'hsl(280, 65%, 60%)', 'hsl(340, 75%, 55%)'];
 
@@ -36,7 +37,7 @@ export function PaymentBreakdownChart({ data, title = 'Payment Methods' }: Payme
                   paddingAngle={2}
                   dataKey="amount"
                   nameKey="method"
-                  label={({ method, percent }) => `${method} (${(percent * 100).toFixed(0)}%)`}
+                  label={({ method, percent }) => `${PAYMENT_METHOD_LABEL[method] || method} (${(percent * 100).toFixed(0)}%)`}
                   labelLine={false}
                 >
                   {data.map((_, index) => (

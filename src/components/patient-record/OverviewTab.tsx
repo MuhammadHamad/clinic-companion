@@ -5,7 +5,7 @@ import { formatDay, formatMoney, formatTime } from '@/lib/format';
 import { TERMS } from '@/lib/terms';
 import type { PatientRecord, PatientRecordSummary } from '@/hooks/api/usePatientRecord';
 import type { Invoice } from '@/types';
-import { CARD_TEXT_ACTION, ON_CARD_BUTTON, PAYMENT_METHOD_LABEL, invoiceSummary } from './helpers';
+import { CARD_TEXT_ACTION, PAYMENT_METHOD_LABEL, invoiceSummary } from './helpers';
 import { AppointmentStatusBadge } from './status';
 
 interface OverviewTabProps {
@@ -122,7 +122,7 @@ export function OverviewTab({ record, summary, onOpenInvoice, onPayInvoice, onSh
                     </span>
                   </div>
                   <span className="text-sm font-semibold text-destructive">{formatMoney(inv.balance)} due</span>
-                  <Button variant="ghost" size="sm" className={ON_CARD_BUTTON} onClick={() => onPayInvoice(inv)}>
+                  <Button variant="outline" size="sm" onClick={() => onPayInvoice(inv)}>
                     Take payment
                   </Button>
                 </li>
@@ -181,7 +181,7 @@ export function OverviewTab({ record, summary, onOpenInvoice, onPayInvoice, onSh
             <>
               <p className="mt-1 text-sm text-foreground">Nothing booked.</p>
               {patient.status !== 'archived' && (
-                <Button variant="ghost" size="sm" className={`mt-3 ${ON_CARD_BUTTON}`} onClick={onBook}>
+                <Button variant="outline" size="sm" className="mt-3" onClick={onBook}>
                   Book appointment
                 </Button>
               )}
