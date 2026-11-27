@@ -172,7 +172,9 @@ export default function Invoices() {
     payment_method: undefined as PaymentMethod | undefined,
     reference_number: '',
     notes: '',
+    requestId: '',
   });
+  const [isPaymentSubmitting, setIsPaymentSubmitting] = useState(false);
 
   const totalOutstanding = invoices
     .filter(i => i.status !== 'paid')
@@ -251,6 +253,8 @@ export default function Invoices() {
       payment_method: undefined,
       reference_number: '',
       notes: '',
+      // One id per dialog: saving twice from the same dialog records one payment.
+      requestId: crypto.randomUUID(),
     });
     setIsPaymentOpen(true);
   };
@@ -382,7 +386,8 @@ export default function Invoices() {
     e.preventDefault();
 
     if (!selectedInvoice) return;
-    
+    if (isPaymentSubmitting) return;
+
     // Validate payment data with Zod
     const validationResult = paymentSchema.safeParse(paymentData);
     if (!validationResult.success) {
@@ -395,28 +400,43 @@ export default function Invoices() {
       return;
     }
 
-    const result = await recordPayment(selectedInvoice.id, {
-      amount: paymentData.amount,
-      payment_method: paymentData.payment_method,
-      reference_number: paymentData.reference_number,
-      notes: paymentData.notes,
-    });
-
-    if (result.success) {
-      setIsPaymentOpen(false);
-      setSelectedInvoice(null);
-      setPaymentData({ amount: 0, payment_method: undefined, reference_number: '', notes: '' });
+    if (paymentData.amount > selectedInvoice.balance + 0.009) {
       toast({
-        title: 'Payment Updated',
-        description: 'Payment has been updated successfully',
-      });
-      await fetchInvoices();
-    } else {
-      toast({
-        title: 'Error',
-        description: result.error || 'Failed to update payment',
+        title: 'Validation Error',
+        description: `Amount is more than the remaining balance of Rs. ${selectedInvoice.balance.toLocaleString()}`,
         variant: 'destructive',
       });
+      return;
+    }
+
+    setIsPaymentSubmitting(true);
+    try {
+      const result = await recordPayment(selectedInvoice.id, {
+        amount: paymentData.amount,
+        payment_method: paymentData.payment_method,
+        reference_number: paymentData.reference_number,
+        notes: paymentData.notes,
+        requestId: paymentData.requestId,
+      });
+
+      if (result.success) {
+        setIsPaymentOpen(false);
+        setSelectedInvoice(null);
+        setPaymentData({ amount: 0, payment_method: undefined, reference_number: '', notes: '', requestId: '' });
+        toast({
+          title: 'Payment Updated',
+          description: 'Payment has been updated successfully',
+        });
+        await fetchInvoices();
+      } else {
+        toast({
+          title: 'Error',
+          description: result.error || 'Failed to update payment',
+          variant: 'destructive',
+        });
+      }
+    } finally {
+      setIsPaymentSubmitting(false);
     }
   };
 
@@ -878,10 +898,12 @@ export default function Invoices() {
             </div>
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsPaymentOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setIsPaymentOpen(false)} disabled={isPaymentSubmitting}>
                 Cancel
               </Button>
-              <Button type="submit">Update Payment</Button>
+              <Button type="submit" disabled={isPaymentSubmitting}>
+                {isPaymentSubmitting ? 'Saving…' : 'Update Payment'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

@@ -9,7 +9,9 @@ import { TenantProvider } from "@/contexts/TenantContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { SuperAdminRoute } from "@/components/auth/SuperAdminRoute";
+import { RoleRoute } from "@/components/auth/RoleRoute";
 import { SaasLayout } from "@/components/layout/SaasLayout";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 // Pages (lazy-loaded for code splitting)
 const Login = lazy(() => import("./pages/Login"));
@@ -66,6 +68,7 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter>
+            <ErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 {/* Public Routes */}
@@ -92,12 +95,13 @@ const App = () => (
                   <Route path="/" element={<Home />} />
                   <Route path="/patients" element={<Patients />} />
                   <Route path="/appointments" element={<Appointments />} />
-                  <Route path="/invoices" element={<Invoices />} />
-                  <Route path="/inventory" element={<Inventory />} />
-                  <Route path="/utilities" element={<Utilities />} />
-                  <Route path="/reports" element={<Reports />} />
-                  {usersUiEnabled && <Route path="/users" element={<Users />} />}
-                  <Route path="/settings" element={<Settings />} />
+                  {/* Same role rules as the sidebar and useUserRole (canManageInvoices, canViewReports, canAccessSettings). */}
+                  <Route path="/invoices" element={<RoleRoute allow={['admin', 'receptionist']}><Invoices /></RoleRoute>} />
+                  <Route path="/inventory" element={<RoleRoute allow={['admin']}><Inventory /></RoleRoute>} />
+                  <Route path="/utilities" element={<RoleRoute allow={['admin']}><Utilities /></RoleRoute>} />
+                  <Route path="/reports" element={<RoleRoute allow={['admin', 'dentist']}><Reports /></RoleRoute>} />
+                  {usersUiEnabled && <Route path="/users" element={<RoleRoute allow={['admin']}><Users /></RoleRoute>} />}
+                  <Route path="/settings" element={<RoleRoute allow={['admin']}><Settings /></RoleRoute>} />
                 </Route>
 
                 <Route
@@ -122,6 +126,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </ErrorBoundary>
           </BrowserRouter>
         </TenantProvider>
       </AuthProvider>

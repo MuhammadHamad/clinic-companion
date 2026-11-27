@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { BrandMark } from '@/components/BrandMark';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
+import { turnstileSiteKey } from '@/lib/turnstile';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks';
 
@@ -25,7 +27,24 @@ export default function Login() {
   const [ownerName, setOwnerName] = useState('');
   const [ownerPhone, setOwnerPhone] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+
+  // A bot-check token is single-use; ask Turnstile for a fresh one after every attempt.
+  const refreshCaptcha = () => {
+    if (turnstileSiteKey) setCaptchaResetKey((k) => k + 1);
+  };
+
+  const isCaptchaMissing = () => {
+    if (!turnstileSiteKey || captchaToken) return false;
+    toast({
+      title: 'Please wait a moment',
+      description: 'Complete the security check above the button, then try again.',
+      variant: 'destructive',
+    });
+    return true;
+  };
+
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -109,13 +128,15 @@ export default function Login() {
     if (!email.trim()) nextErrors.email = 'Email is required';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
+    if (isCaptchaMissing()) return;
 
     setIsLoading(true);
-    
+
     try {
       const appUrl = String(import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/+$/, '');
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${appUrl}/reset-password`,
+        captchaToken: captchaToken || undefined,
       });
 
       if (error) {
@@ -139,6 +160,7 @@ export default function Login() {
       });
     } finally {
       setIsLoading(false);
+      refreshCaptcha();
     }
   };
 
@@ -185,9 +207,10 @@ export default function Login() {
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
+    if (isCaptchaMissing()) return;
 
     setIsLoading(true);
-    
+
     try {
       if (isSignUp) {
         const redirectUrl = `${window.location.origin}/`;
@@ -196,6 +219,17 @@ export default function Login() {
           password,
           options: {
             emailRedirectTo: redirectUrl,
+            captchaToken: captchaToken || undefined,
+            // Kept on the account so the clinic request can be filed from the Pending Approval
+            // screen once the email is confirmed (there is no session before that).
+            data: {
+              clinic_name: clinicName.trim(),
+              clinic_city: clinicCity.trim(),
+              clinic_address: clinicAddress.trim(),
+              clinic_phone: clinicPhone.trim(),
+              owner_name: ownerName.trim(),
+              owner_phone: ownerPhone.trim(),
+            },
           },
         });
 
@@ -263,6 +297,18 @@ export default function Login() {
             description: 'Could not create user account. Please try again.',
             variant: 'destructive',
           });
+          return;
+        }
+
+        // With "Confirm email" turned on there is no session yet, and only signed-in users can
+        // file a clinic request. The request is filed after the user opens the email link.
+        if (!data.session) {
+          toast({
+            title: 'Check your email',
+            description: 'We sent you a confirmation link. Open it to finish your clinic request.',
+          });
+          setIsSignUp(false);
+          resetAuthForm();
           return;
         }
 
@@ -361,8 +407,8 @@ export default function Login() {
         }
       }
 
-      const result = await login(email, password);
-      
+      const result = await login(email, password, captchaToken);
+
       if (result.success) {
         try {
           sessionStorage.setItem('post_login_toast', '1');
@@ -385,6 +431,7 @@ export default function Login() {
       });
     } finally {
       setIsLoading(false);
+      refreshCaptcha();
     }
   };
 
@@ -513,6 +560,8 @@ export default function Login() {
                     <p className="text-sm text-destructive">{errors.email}</p>
                   )}
                 </div>
+
+                <TurnstileWidget onToken={setCaptchaToken} resetKey={captchaResetKey} />
 
                 <Button type="submit" className="w-full h-11" disabled={isLoading}>
                   {isLoading ? (
@@ -787,6 +836,8 @@ export default function Login() {
                     )}
                   </div>
                 )}
+
+                <TurnstileWidget onToken={setCaptchaToken} resetKey={captchaResetKey} />
 
                 <Button type="submit" className="w-full h-11" disabled={isLoading}>
                   {isLoading ? (

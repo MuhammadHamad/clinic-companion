@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks';
+import { logger } from '@/lib/logger';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
+import { turnstileSiteKey } from '@/lib/turnstile';
 
 export default function PendingApproval() {
   const { user, logout } = useAuth();
@@ -31,6 +34,9 @@ export default function PendingApproval() {
 
   const loadedForUserRef = useRef<string | null>(null);
   const requestSeqRef = useRef(0);
+  const autoFiledForUserRef = useRef<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   const isOrphan = Boolean(role && role !== 'super_admin' && !clinicId);
 
@@ -112,6 +118,44 @@ export default function PendingApproval() {
     }
   }, [hasLoadedRole, isLoading, isOrphan, loadLatestRequest, role]);
 
+  // Accounts created while "Confirm email" is on have no request yet, because a request can
+  // only be filed by a signed-in user. File it once from the clinic details saved at sign-up.
+  const fileRequestFromSignupDetails = useCallback(async () => {
+    const meta = (user?.user_metadata || {}) as Record<string, unknown>;
+    const clinicName = String(meta.clinic_name || '').trim();
+    if (!user?.id || !clinicName || autoFiledForUserRef.current === user.id) return false;
+    autoFiledForUserRef.current = user.id;
+
+    const text = (key: string) => String(meta[key] || '').trim() || null;
+    const { error: insertError } = await supabase.from('clinic_requests').insert({
+      clinic_name: clinicName,
+      city: text('clinic_city'),
+      address: text('clinic_address'),
+      phone: text('clinic_phone'),
+      owner_name: text('owner_name'),
+      owner_phone: text('owner_phone'),
+      owner_email: user.email || null,
+      user_email: user.email || null,
+      auth_user_id: user.id,
+      status: 'pending',
+    });
+
+    if (insertError) {
+      logger.error('Could not file the clinic request from sign-up details:', insertError);
+      return false;
+    }
+    return true;
+  }, [user]);
+
+  useEffect(() => {
+    if (!hasLoadedRequest || requestLoading || requestError || latestRequest) return;
+    void (async () => {
+      if (await fileRequestFromSignupDetails()) {
+        await loadLatestRequest(true);
+      }
+    })();
+  }, [fileRequestFromSignupDetails, hasLoadedRequest, latestRequest, loadLatestRequest, requestError, requestLoading]);
+
   const requestStatus = useMemo(() => {
     const s = String(latestRequest?.status || '').toLowerCase();
     return s;
@@ -134,17 +178,25 @@ export default function PendingApproval() {
     }
 
     if (isResending) return;
+    if (turnstileSiteKey && !captchaToken) {
+      toast({
+        title: 'Please wait a moment',
+        description: 'Complete the security check, then try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setIsResending(true);
 
     try {
       // Try multiple approaches to resend verification
       const redirectUrl = `${window.location.origin}/`;
-      
+
       // Method 1: Standard resend
       let { error: resendError } = await supabase.auth.resend({
         type: 'signup',
         email,
-        options: { emailRedirectTo: redirectUrl },
+        options: { emailRedirectTo: redirectUrl, captchaToken: captchaToken || undefined },
       });
 
       // If method 1 fails, try method 2: email change to same email (triggers verification)
@@ -180,6 +232,7 @@ export default function PendingApproval() {
       });
     } finally {
       setIsResending(false);
+      if (turnstileSiteKey) setCaptchaResetKey((k) => k + 1);
     }
   };
 
@@ -303,6 +356,7 @@ export default function PendingApproval() {
           <div className="text-sm text-muted-foreground">
             Signed in as: <span className="font-medium text-foreground">{user?.email || '—'}</span>
           </div>
+          <TurnstileWidget onToken={setCaptchaToken} resetKey={captchaResetKey} />
           <div className="flex gap-2">
             {!requestLoading && hasLoadedRequest && !requestError && !!latestRequest && requestStatus === 'rejected' ? (
               <Button onClick={handleReapply} disabled={requestLoading}>

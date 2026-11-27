@@ -230,6 +230,7 @@ export default function Patients() {
     payment_method: '' as PaymentMethod | '',
     reference_number: '',
     notes: '',
+    requestId: '',
   });
 
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
@@ -835,6 +836,8 @@ export default function Patients() {
       payment_method: '',
       reference_number: '',
       notes: '',
+      // One id per dialog: saving twice from the same dialog records one payment.
+      requestId: crypto.randomUUID(),
     });
     setIsPaymentOpen(true);
   };
@@ -963,6 +966,13 @@ export default function Patients() {
       setSelectedInvoiceForView((prev) =>
         prev && prev.id === invoice.id ? { ...prev, discount_amount: discountAmount } : prev,
       );
+      // A discount changes the balance, so refresh the same totals a payment does.
+      await refreshOutstandingTotal();
+      await refreshCurrentPageInvoiceSummaries();
+      if (selectedPatient) {
+        await refreshSelectedPatientInvoices(selectedPatient.id, true);
+      }
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     } else {
       toast({
         title: 'Error',
@@ -975,11 +985,21 @@ export default function Patients() {
   const handlePatientPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInvoiceForPayment || !selectedPatient) return;
+    if (isPaymentSubmitting) return;
 
     if (!paymentData.payment_method || paymentData.amount <= 0) {
       toast({
         title: 'Validation Error',
         description: 'Please select a payment method and enter a valid amount',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (paymentData.amount > selectedInvoiceForPayment.balance + 0.009) {
+      toast({
+        title: 'Validation Error',
+        description: `Amount is more than the remaining balance of Rs. ${selectedInvoiceForPayment.balance.toLocaleString()}`,
         variant: 'destructive',
       });
       return;
@@ -991,6 +1011,7 @@ export default function Patients() {
       payment_method: paymentData.payment_method as PaymentMethod,
       reference_number: paymentData.reference_number || undefined,
       notes: paymentData.notes || undefined,
+      requestId: paymentData.requestId,
     });
 
     if (result.success) {
@@ -2399,7 +2420,6 @@ export default function Patients() {
           setDuplicateModalOpen(open);
           if (!open) {
             setDuplicatePatientInfo(null);
-            setDuplicatePatientWarningForPhone(null);
           }
         }}
         duplicatePatient={duplicatePatientInfo}

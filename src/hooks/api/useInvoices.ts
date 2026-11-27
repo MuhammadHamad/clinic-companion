@@ -215,51 +215,25 @@ export function useInvoices(options?: UseInvoicesOptions) {
         return { success: false, error: 'No active clinic selected' };
       }
 
-      const subtotal = invoiceData.items.reduce((sum, item) => sum + item.total, 0);
-      const total_amount = subtotal - invoiceData.discount_amount + invoiceData.tax_amount;
+      // One database call saves the invoice and its items together, so an interrupted save
+      // cannot leave an invoice without items. Totals and the invoice number are calculated
+      // by the database (phase23_money_integrity.sql).
+      const { data: invoiceId, error: createError } = await supabase.rpc('create_invoice_with_items', {
+        p_patient_id: invoiceData.patient_id,
+        p_items: invoiceData.items
+          .filter((item) => item.description)
+          .map((item) => ({
+            description: item.description,
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+          })),
+        p_discount_amount: invoiceData.discount_amount,
+        p_tax_amount: invoiceData.tax_amount,
+        p_payment_terms: invoiceData.payment_terms || null,
+        p_notes: invoiceData.notes || null,
+      });
 
-      const { data: invoice, error: invoiceError } = await supabase
-        .from('invoices')
-        .insert({
-          clinic_id: activeClinicId,
-          patient_id: invoiceData.patient_id,
-          subtotal,
-          discount_amount: invoiceData.discount_amount,
-          tax_amount: invoiceData.tax_amount,
-          total_amount,
-          amount_paid: 0,
-          balance: total_amount,
-          status: 'unpaid',
-          payment_terms: invoiceData.payment_terms || null,
-          notes: invoiceData.notes || null,
-        })
-        .select()
-        .single();
-
-      if (invoiceError) throw invoiceError;
-
-      // Insert invoice items
-      const itemsToInsert = invoiceData.items
-        .filter(item => item.description)
-        .map(item => ({
-          clinic_id: activeClinicId,
-          invoice_id: invoice.id,
-          description: item.description,
-          quantity: item.quantity,
-          unit_price: item.unit_price,
-          total: item.total,
-        }));
-
-      if (itemsToInsert.length > 0) {
-        const { error: itemsError } = await supabase
-          .from('invoice_items')
-          .insert(itemsToInsert);
-
-        if (itemsError) {
-          await supabase.from('invoices').delete().eq('clinic_id', activeClinicId).eq('id', invoice.id);
-          throw itemsError;
-        }
-      }
+      if (createError) throw createError;
 
       const { data: invoiceWithJoins, error: invoiceFetchError } = await supabase
         .from('invoices')
@@ -269,7 +243,7 @@ export function useInvoices(options?: UseInvoicesOptions) {
           items:invoice_items(*)
         `)
         .eq('clinic_id', activeClinicId)
-        .eq('id', invoice.id)
+        .eq('id', invoiceId)
         .single();
 
       if (invoiceFetchError) throw invoiceFetchError;
@@ -282,116 +256,64 @@ export function useInvoices(options?: UseInvoicesOptions) {
     }
   };
 
+  const applyInvoiceAmounts = (invoiceId: string, row: any) => {
+    setInvoices((prev) =>
+      prev.map((inv) =>
+        inv.id === invoiceId
+          ? {
+              ...inv,
+              discount_amount: Number(row.discount_amount),
+              total_amount: Number(row.total_amount),
+              amount_paid: Number(row.amount_paid),
+              balance: Number(row.balance),
+              status: row.status as InvoiceStatus,
+            }
+          : inv,
+      ),
+    );
+  };
+
   const recordPayment = async (invoiceId: string, paymentData: {
     amount: number;
     payment_method: PaymentMethod;
     reference_number?: string;
     notes?: string;
+    requestId?: string;
   }) => {
     try {
       if (!activeClinicId) {
         return { success: false, error: 'No active clinic selected' };
       }
 
-      const invoice = invoices.find((i) => i.id === invoiceId);
-
-      let invoiceRow: {
-        id: string;
-        patient_id: string;
-        subtotal: number;
-        discount_amount: number;
-        tax_amount: number;
-        total_amount: number;
-        amount_paid: number;
-        balance: number;
-        status: InvoiceStatus;
-      } | null = null;
-
-      if (invoice) {
-        invoiceRow = {
-          id: invoice.id,
-          patient_id: invoice.patient_id,
-          subtotal: invoice.subtotal,
-          discount_amount: invoice.discount_amount,
-          tax_amount: invoice.tax_amount,
-          total_amount: invoice.total_amount,
-          amount_paid: invoice.amount_paid,
-          balance: invoice.balance,
-          status: invoice.status,
-        };
-      } else {
-        const { data, error } = await supabase
-          .from('invoices')
-          .select('id, patient_id, subtotal, discount_amount, tax_amount, total_amount, amount_paid, balance, status')
-          .eq('clinic_id', activeClinicId)
-          .eq('id', invoiceId)
-          .single();
-
-        if (error) throw error;
-        if (!data) throw new Error('Invoice not found');
-
-        invoiceRow = {
-          id: (data as any).id,
-          patient_id: (data as any).patient_id,
-          subtotal: Number((data as any).subtotal || 0),
-          discount_amount: Number((data as any).discount_amount || 0),
-          tax_amount: Number((data as any).tax_amount || 0),
-          total_amount: Number((data as any).total_amount || 0),
-          amount_paid: Number((data as any).amount_paid || 0),
-          balance: Number((data as any).balance || 0),
-          status: (data as any).status as InvoiceStatus,
-        };
-      }
-
-      const paymentDate = formatLocalDate(new Date());
-
-      // Insert payment record
+      // The database checks the amount against the balance while the invoice is locked and
+      // recalculates paid/balance/status itself. requestId is generated once per payment
+      // dialog, so a double click or a retry after a dropped connection cannot save it twice.
       const { error: paymentError } = await supabase
         .from('payments')
         .insert({
           clinic_id: activeClinicId,
           invoice_id: invoiceId,
-          patient_id: invoiceRow.patient_id,
-          payment_date: paymentDate,
+          payment_date: formatLocalDate(new Date()),
           amount: paymentData.amount,
           payment_method: paymentData.payment_method,
           reference_number: paymentData.reference_number || null,
           notes: paymentData.notes || null,
+          client_request_id: paymentData.requestId || null,
         });
 
-      if (paymentError) throw paymentError;
+      // 23505 here means this exact payment was already saved, which is the result we want.
+      if (paymentError && paymentError.code !== '23505') throw paymentError;
 
-      // Update invoice
-      const newAmountPaid = invoiceRow.amount_paid + paymentData.amount;
-      const newBalance = invoiceRow.total_amount - newAmountPaid;
-      const newStatus: InvoiceStatus = newBalance <= 0 ? 'paid' : 'partial';
-
-      const { error: updateError } = await supabase
+      const { data: updated, error: fetchError } = await supabase
         .from('invoices')
-        .update({
-          amount_paid: newAmountPaid,
-          balance: Math.max(0, newBalance),
-          status: newStatus,
-        })
+        .select('discount_amount, total_amount, amount_paid, balance, status')
         .eq('clinic_id', activeClinicId)
-        .eq('id', invoiceId);
+        .eq('id', invoiceId)
+        .single();
 
-      if (updateError) throw updateError;
+      if (fetchError) throw fetchError;
 
-      // Optimistically update local state instead of re-fetching all invoices
-      setInvoices((prev) =>
-        prev.map((inv) =>
-          inv.id === invoiceId
-            ? {
-                ...inv,
-                amount_paid: newAmountPaid,
-                balance: Math.max(0, newBalance),
-                status: newStatus,
-              }
-            : inv,
-        ),
-      );
-
+      applyInvoiceAmounts(invoiceId, updated);
       queryClient.invalidateQueries({ queryKey: ['dashboard', activeClinicId] });
 
       return { success: true };
@@ -403,72 +325,21 @@ export function useInvoices(options?: UseInvoicesOptions) {
 
   const updateInvoiceDiscount = async (invoiceId: string, discountAmount: number) => {
     try {
-      const invoice = invoices.find((i) => i.id === invoiceId);
-
-      let invoiceRow: {
-        id: string;
-        subtotal: number;
-        tax_amount: number;
-        amount_paid: number;
-      } | null = null;
-
-      if (invoice) {
-        invoiceRow = {
-          id: invoice.id,
-          subtotal: invoice.subtotal,
-          tax_amount: invoice.tax_amount,
-          amount_paid: invoice.amount_paid,
-        };
-      } else {
-        const { data, error } = await supabase
-          .from('invoices')
-          .select('id, subtotal, tax_amount, amount_paid')
-          .eq('id', invoiceId)
-          .single();
-
-        if (error) throw error;
-        if (!data) throw new Error('Invoice not found');
-
-        invoiceRow = {
-          id: (data as any).id,
-          subtotal: Number((data as any).subtotal || 0),
-          tax_amount: Number((data as any).tax_amount || 0),
-          amount_paid: Number((data as any).amount_paid || 0),
-        };
-      }
-
       const safeDiscount = Math.max(0, Number.isFinite(discountAmount) ? discountAmount : 0);
-      const total_amount = invoiceRow.subtotal - safeDiscount + (invoiceRow.tax_amount || 0);
-      const balance = Math.max(0, total_amount - (invoiceRow.amount_paid || 0));
-      const status: InvoiceStatus = balance <= 0 ? 'paid' : invoiceRow.amount_paid > 0 ? 'partial' : 'unpaid';
 
-      const { error } = await supabase
+      // Total, balance and status are recalculated by the database, which also rejects a
+      // discount that would bring the total below what has already been paid.
+      const { data, error } = await supabase
         .from('invoices')
-        .update({
-          discount_amount: safeDiscount,
-          total_amount,
-          balance,
-          status,
-        })
+        .update({ discount_amount: safeDiscount })
         .eq('clinic_id', activeClinicId)
-        .eq('id', invoiceId);
+        .eq('id', invoiceId)
+        .select('discount_amount, total_amount, amount_paid, balance, status')
+        .single();
 
       if (error) throw error;
 
-      setInvoices((prev) =>
-        prev.map((inv) =>
-          inv.id === invoiceId
-            ? {
-                ...inv,
-                discount_amount: safeDiscount,
-                total_amount,
-                balance,
-                status,
-              }
-            : inv,
-        ),
-      );
-
+      applyInvoiceAmounts(invoiceId, data);
       return { success: true };
     } catch (error: any) {
       logger.error('Error updating invoice discount:', error);
@@ -478,6 +349,7 @@ export function useInvoices(options?: UseInvoicesOptions) {
 
   const deleteInvoice = async (id: string) => {
     try {
+      // The database refuses to delete an invoice that has payments.
       const { error } = await supabase
         .from('invoices')
         .delete()
@@ -490,11 +362,6 @@ export function useInvoices(options?: UseInvoicesOptions) {
       return { success: true };
     } catch (error: any) {
       logger.error('Error deleting invoice:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to delete invoice',
-        variant: 'destructive',
-      });
       return { success: false, error: error.message };
     }
   };

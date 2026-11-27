@@ -22,6 +22,12 @@ const getProjectRef = (url: string): string | null => {
 
 const projectRef = typeof supabaseUrl === 'string' ? getProjectRef(supabaseUrl) : null;
 
+// The dev server must never use the live database (Endicode Clinic Prod): .env points to Dev.
+const PRODUCTION_PROJECT_REF = 'aneojuyfhzcyrmkbupea';
+if (import.meta.env.DEV && projectRef === PRODUCTION_PROJECT_REF) {
+  throw new Error('The dev server is pointed at the production database. Set VITE_SUPABASE_URL to the Dev project.');
+}
+
 const CLOSE_MARK_KEY = '__cc_tab_closed_v1';
 
 const clearLegacyLocalStorageAuth = () => {

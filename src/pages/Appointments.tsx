@@ -39,6 +39,7 @@ import { useAppointments, usePatients } from '@/hooks';
 import { Appointment, AppointmentStatus, AppointmentType } from '@/types';
 import { useToast } from '@/hooks';
 import { cn } from '@/lib/utils';
+import { toWhatsAppNumber } from '@/lib/phone';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const timeSlots = Array.from({ length: 48 }, (_, i) => {
@@ -197,14 +198,13 @@ export default function Appointments() {
     return `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
   };
 
+  // Two time ranges overlap when each one starts before the other ends. This also catches a
+  // longer booking that completely covers an existing one (e.g. 10:00-11:30 over 10:30-11:00).
   const isSlotConflicting = (dateStr: string, startTime: string, endTime: string) => {
     return appointments.some((a) => {
       if (a.appointment_date !== dateStr) return false;
       if (a.status === 'cancelled') return false;
-      return (
-        (startTime >= a.start_time && startTime < a.end_time) ||
-        (endTime > a.start_time && endTime <= a.end_time)
-      );
+      return startTime < a.end_time && endTime > a.start_time;
     });
   };
 
@@ -286,14 +286,7 @@ export default function Appointments() {
       });
       return;
     }
-    const hasConflict = appointments.some(a => {
-      if (a.appointment_date !== formData.appointment_date) return false;
-      if (a.status === 'cancelled') return false;
-      return (
-        (formData.start_time >= a.start_time && formData.start_time < a.end_time) ||
-        (endTime > a.start_time && endTime <= a.end_time)
-      );
-    });
+    const hasConflict = isSlotConflicting(formData.appointment_date, formData.start_time, endTime);
 
     if (hasConflict) {
       toast({
@@ -410,9 +403,8 @@ export default function Appointments() {
   };
 
   const shareAppointmentWhatsApp = (appointment: Appointment) => {
-    const raw = (appointment.patient?.phone || '').trim();
-    const digits = raw.replace(/\D+/g, '');
-    const phone = digits.startsWith('0') ? digits.slice(1) : digits;
+    // wa.me needs the international number: 0300-1234567 becomes 923001234567.
+    const phone = toWhatsAppNumber(appointment.patient?.phone);
 
     if (!phone) {
       toast({
@@ -433,8 +425,12 @@ export default function Appointments() {
       `Please reply “OK” to confirm. Thanks.`;
 
     const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
-    const waWindow = window.open(waUrl, '_blank', 'noopener,noreferrer');
-    if (!waWindow) {
+    // With 'noopener' window.open always returns null, so "Popup Blocked" showed on every click.
+    // Open normally and cut the new tab's link back to this page instead.
+    const waWindow = window.open(waUrl, '_blank');
+    if (waWindow) {
+      waWindow.opener = null;
+    } else {
       toast({
         title: 'Popup Blocked',
         description: 'Please allow popups to open WhatsApp.',
