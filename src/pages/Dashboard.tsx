@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AppointmentStatusBadge } from '@/components/patient-record/status';
 import { PAYMENT_METHOD_LABEL } from '@/components/patient-record/helpers';
 import { useDashboard, useUserRole } from '@/hooks';
+import { useQuickActions } from '@/components/quick-actions/context';
 import { formatDay, formatMoney, formatTime, shortMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Appointment } from '@/types';
@@ -93,6 +94,7 @@ function ScheduleRow({ appointment, isNext }: { appointment: Appointment; isNext
 export default function Dashboard() {
   const { stats, todayAppointments, revenueSeries, todayByMethod, unpaidInvoices, isLoading, isRefreshing, lastUpdated, refresh } = useDashboard();
   const { role, canManageInvoices } = useUserRole();
+  const quick = useQuickActions();
   const [range, setRange] = useState<RevenueRange>('week');
   const isAdmin = role === 'admin' || role === 'super_admin';
 
@@ -118,17 +120,13 @@ export default function Dashboard() {
       >
         <RefreshCw className={cn('h-4 w-4', isRefreshing && 'animate-spin')} aria-hidden="true" />
       </Button>
-      <Button variant="outline" asChild>
-        <Link to="/patients?new=1">
-          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
-          Add patient
-        </Link>
+      <Button variant="outline" onClick={quick.addPatient}>
+        <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
+        Add patient
       </Button>
-      <Button asChild>
-        <Link to="/appointments?new=1">
-          <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
-          New appointment
-        </Link>
+      <Button onClick={() => quick.bookAppointment()}>
+        <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
+        New appointment
       </Button>
     </>
   );
@@ -215,11 +213,9 @@ export default function Dashboard() {
             {todayAppointments.length === 0 ? (
               <div className="px-4 pb-6 pt-3 sm:px-5">
                 <p className="text-sm text-muted-foreground">No appointments today.</p>
-                <Button variant="outline" size="sm" className="mt-3" asChild>
-                  <Link to="/appointments?new=1">
-                    <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
-                    Book one
-                  </Link>
+                <Button variant="outline" size="sm" className="mt-3" onClick={() => quick.bookAppointment()}>
+                  <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Book one
                 </Button>
               </div>
             ) : (

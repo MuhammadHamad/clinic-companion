@@ -41,6 +41,10 @@ interface BookingSheetProps {
     appointment_type: AppointmentType;
     reason_for_visit?: string;
   }) => Promise<CreateResult>;
+  /** True while the day's bookings are still loading: times cannot be offered or checked yet. */
+  isLoadingSchedule?: boolean;
+  /** Replaces the usual "booked" message, e.g. to add a link to the schedule. */
+  onBooked?: (booked: { day: string; time: string; name: string }) => void;
 }
 
 type Errors = { patient?: string; day?: string; time?: string; type?: string; reason?: string; save?: string; temp?: string };
@@ -57,6 +61,8 @@ export function BookingSheet({
   patientName,
   createPatient,
   createAppointment,
+  isLoadingSchedule = false,
+  onBooked,
 }: BookingSheetProps) {
   const { toast } = useToast();
   const ids = useId();
@@ -78,7 +84,10 @@ export function BookingSheet({
   useEffect(() => {
     if (!open) return;
     setPatientId(start.patientId || '');
-    setDay(start.day);
+    // Late in the evening today has no bookable time left: start on tomorrow instead.
+    const todayIso = isoDay(new Date());
+    const todayIsOver = !start.time && start.day === todayIso && !HALF_HOURS.some((t) => isFuture(todayIso, t));
+    setDay(todayIsOver ? isoDay(new Date(Date.now() + 24 * 60 * 60 * 1000)) : start.day);
     setTime(start.time || '');
     setDuration(30);
     setType('');
@@ -144,7 +153,7 @@ export function BookingSheet({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (savingRef.current) return;
+    if (savingRef.current || isLoadingSchedule) return;
     const next: Errors = {};
     if (!patientId) next.patient = 'Choose a patient, or add a temporary one.';
     if (!day) next.day = 'Choose a date.';
@@ -190,10 +199,9 @@ export function BookingSheet({
       });
       return;
     }
-    toast({
-      title: 'Appointment booked',
-      description: `${selected ? `${selected.first_name} ${selected.last_name}` : 'Patient'}, ${formatDay(day, { weekday: true })} at ${formatTime(time)}`,
-    });
+    const name = selected ? `${selected.first_name} ${selected.last_name}` : 'Patient';
+    if (onBooked) onBooked({ day, time, name });
+    else toast({ title: 'Appointment booked', description: `${name}, ${formatDay(day, { weekday: true })} at ${formatTime(time)}` });
     onOpenChange(false);
   };
 
@@ -395,11 +403,14 @@ export function BookingSheet({
             >
               <SelectTrigger
                 id={`${ids}-time`}
+                disabled={isLoadingSchedule}
                 aria-invalid={!!errors.time}
                 aria-describedby={errors.time ? `${ids}-time-error` : undefined}
                 className={errors.time ? 'border-destructive' : undefined}
               >
-                <SelectValue placeholder={freeTimes.length === 0 ? 'No free time on this date' : 'Choose a time'} />
+                <SelectValue
+                  placeholder={isLoadingSchedule ? 'Loading free times…' : freeTimes.length === 0 ? 'No free time on this date' : 'Choose a time'}
+                />
               </SelectTrigger>
               <SelectContent className="max-h-72">
                 {/* A time picked from the grid stays listed even if the length now makes it clash; the check below explains why. */}
@@ -485,7 +496,7 @@ export function BookingSheet({
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={isSaving}>
               Cancel
             </Button>
-            <Button type="submit" className="flex-[2]" disabled={isSaving}>
+            <Button type="submit" className="flex-[2]" disabled={isSaving || isLoadingSchedule}>
               {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
               {isSaving ? 'Booking…' : 'Book appointment'}
             </Button>

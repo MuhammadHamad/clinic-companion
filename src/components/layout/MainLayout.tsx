@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { QuickActionsProvider } from '@/components/quick-actions/QuickActions';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserRole } from '@/hooks';
 
@@ -36,6 +37,7 @@ export function MainLayout() {
   }
 
   return (
+    <QuickActionsProvider>
     <div className="min-h-screen bg-background">
       <Sidebar 
         onLogout={handleLogout} 
@@ -47,5 +49,6 @@ export function MainLayout() {
         </div>
       </main>
     </div>
+    </QuickActionsProvider>
   );
 }

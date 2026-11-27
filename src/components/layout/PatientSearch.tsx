@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { supabase } from '@/integrations/supabase/client';
 import { useTenant } from '@/contexts/TenantContext';
 import { logger } from '@/lib/logger';
+import { useQuickActions } from '@/components/quick-actions/context';
 
 type Hit = {
   id: string;
@@ -31,6 +32,7 @@ const cleanTerm = (raw: string) =>
 export function PatientSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate();
   const { activeClinicId } = useTenant();
+  const quick = useQuickActions();
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
   const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
@@ -148,7 +150,11 @@ export function PatientSearch({ open, onOpenChange }: { open: boolean; onOpenCha
             {/* Hidden while a search runs, so Enter cannot land on it before the patients arrive. */}
             {state !== 'loading' && (
               <CommandGroup heading="Actions">
-                <CommandItem value={NEW_PATIENT} onSelect={() => go('/patients?new=1')} className="gap-3 py-2.5">
+                <CommandItem value={NEW_PATIENT} onSelect={() => {
+                    onOpenChange(false);
+                    // After the search box has closed, so the two do not fight over focus.
+                    window.setTimeout(quick.addPatient, 0);
+                  }} className="gap-3 py-2.5">
                   <UserPlus className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   Add a new patient
                 </CommandItem>

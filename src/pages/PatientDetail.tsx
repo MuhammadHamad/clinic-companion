@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArchiveRestore, CalendarPlus, FilePlus2, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,6 +19,7 @@ import { TakePaymentSheet } from '@/components/patient-record/TakePaymentSheet';
 import { useInvoices, usePatientRecord, usePatients, useToast } from '@/hooks';
 import { toWhatsAppNumber } from '@/lib/phone';
 import { TERMS } from '@/lib/terms';
+import { useQuickActions } from '@/components/quick-actions/context';
 import { patientSchema } from '@/lib/validation';
 import type { Invoice, Patient } from '@/types';
 
@@ -55,8 +56,8 @@ function PageShell({ children }: { children: React.ReactNode }) {
 
 export default function PatientDetail() {
   const { patientId } = useParams<{ patientId: string }>();
-  const navigate = useNavigate();
   const { toast } = useToast();
+  const quick = useQuickActions();
   const [searchParams, setSearchParams] = useSearchParams();
   const { record, summary, isLoading, notFound, error, refresh } = usePatientRecord(patientId);
   const { createInvoice, recordPayment, updateInvoiceDiscount } = useInvoices({
@@ -175,7 +176,7 @@ export default function PatientDetail() {
       });
   };
 
-  const bookAppointment = () => navigate(`/appointments?book=${patient.id}`);
+  const bookAppointment = () => quick.bookAppointment({ patientId: patient.id });
 
   const startEdit = () => {
     setEditForm(toFormData(patient));

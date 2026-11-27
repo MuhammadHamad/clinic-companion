@@ -67,6 +67,11 @@ export default function Appointments() {
     return p ? `${p.first_name} ${p.last_name}`.trim() : 'Unknown patient';
   };
 
+  const dateParam = searchParams.get('date');
+  useEffect(() => {
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) setAnchor(fromIsoDay(dateParam));
+  }, [dateParam]);
+
   // Links from other screens: ?book=<patient id> (from a patient's page), ?new=1 (from Today).
   const bookFor = searchParams.get('book');
   const wantsNew = searchParams.get('new') === '1';

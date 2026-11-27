@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { ageInYears, formatDay, formatMoney } from '@/lib/format';
 import { patientSchema } from '@/lib/validation';
+import { PATIENTS_CHANGED_EVENT } from '@/components/quick-actions/context';
 
 const LIST_STATE_KEY = 'cc.customers.listState';
 
@@ -226,6 +227,16 @@ export default function Patients() {
   useEffect(() => {
     refreshPatientsStats();
   }, [refreshPatientsStats]);
+
+  // A patient added from a quick action (the search box) while this list is open: show them.
+  useEffect(() => {
+    const reload = () => {
+      fetchPatientsPage({ page: currentPage, pageSize, searchQuery, statusFilter });
+      refreshPatientsStats();
+    };
+    window.addEventListener(PATIENTS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(PATIENTS_CHANGED_EVENT, reload);
+  }, [fetchPatientsPage, currentPage, pageSize, searchQuery, statusFilter, refreshPatientsStats]);
 
   const refreshOutstandingTotal = useCallback(async () => {
     if (!activeClinicId) return;
