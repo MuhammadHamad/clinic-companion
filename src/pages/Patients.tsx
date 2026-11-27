@@ -162,6 +162,24 @@ const statusColors: Record<string, string> = {
   overdue: 'bg-financial-overdue/10 text-financial-overdue border-financial-overdue/20',
 };
 
+const LIST_STATE_KEY = 'cc.customers.listState';
+
+const readListState = (): { q: string; status: string; page: number } | null => {
+  try {
+    const raw = sessionStorage.getItem(LIST_STATE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    const page = Number(saved?.page);
+    return {
+      q: typeof saved?.q === 'string' ? saved.q : '',
+      status: typeof saved?.status === 'string' ? saved.status : 'all',
+      page: Number.isInteger(page) && page > 0 ? page : 1,
+    };
+  } catch {
+    return null;
+  }
+};
+
 export default function Patients() {
   const {
     pagedPatients,
@@ -186,9 +204,11 @@ export default function Patients() {
   const { activeClinicId } = useTenant();
   const location = useLocation();
   const navigate = useNavigate();
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  // Search, filter and page as they were when a customer's page was opened from this list.
+  const [restoredList] = useState(readListState);
+  const [searchInput, setSearchInput] = useState(restoredList?.q ?? '');
+  const [searchQuery, setSearchQuery] = useState(restoredList?.q ?? '');
+  const [statusFilter, setStatusFilter] = useState<string>(restoredList?.status ?? 'all');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -212,8 +232,17 @@ export default function Patients() {
   });
 
   // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(restoredList?.page ?? 1);
   const pageSize = 20;
+
+  // The saved list state is for one return trip only.
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(LIST_STATE_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
   const [hasLoadedPageOnce, setHasLoadedPageOnce] = useState(false);
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -503,6 +532,7 @@ export default function Patients() {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
+    if (!params.has('q')) return;
     const q = params.get('q') ?? '';
     setSearchInput((prev) => {
       if (prev !== q) {
@@ -657,13 +687,14 @@ export default function Patients() {
     setIsFormOpen(true);
   };
 
+  // A customer now has a page of their own (PatientDetail) instead of the pop-up further down.
   const openViewDialog = (patient: Patient) => {
-    setSelectedPatient(patient);
-    setIsViewOpen(true);
-
-    const params = new URLSearchParams(location.search);
-    params.set('viewPatientId', patient.id);
-    navigate({ pathname: location.pathname, search: params.toString() }, { replace: false });
+    try {
+      sessionStorage.setItem(LIST_STATE_KEY, JSON.stringify({ q: searchInput, status: statusFilter, page: currentPage }));
+    } catch {
+      // ignore
+    }
+    navigate(`/patients/${patient.id}`);
   };
 
   const closeViewDialog = () => {
@@ -691,6 +722,11 @@ export default function Patients() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const viewPatientId = params.get('viewPatientId');
+
+    if (viewPatientId) {
+      navigate(`/patients/${viewPatientId}`, { replace: true });
+      return;
+    }
 
     if (!viewPatientId) {
       if (isViewOpen) setIsViewOpen(false);

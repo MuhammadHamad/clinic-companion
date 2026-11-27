@@ -18,6 +18,7 @@ const Login = lazy(() => import("./pages/Login"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Home = lazy(() => import("./pages/Home"));
 const Patients = lazy(() => import("./pages/Patients"));
+const PatientDetail = lazy(() => import("./pages/PatientDetail"));
 const Appointments = lazy(() => import("./pages/Appointments"));
 const Invoices = lazy(() => import("./pages/Invoices"));
 const Inventory = lazy(() => import("./pages/Inventory"));
@@ -94,6 +95,7 @@ const App = () => (
                 >
                   <Route path="/" element={<Home />} />
                   <Route path="/patients" element={<Patients />} />
+                  <Route path="/patients/:patientId" element={<PatientDetail />} />
                   <Route path="/appointments" element={<Appointments />} />
                   {/* Same role rules as the sidebar and useUserRole (canManageInvoices, canViewReports, canAccessSettings). */}
                   <Route path="/invoices" element={<RoleRoute allow={['admin', 'receptionist']}><Invoices /></RoleRoute>} />

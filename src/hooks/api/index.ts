@@ -7,3 +7,4 @@ export { useInvoices } from './useInvoices';
 export { usePatients } from './usePatients';
 export { useTreatmentTypes } from './useTreatmentTypes';
 export { useUserRole } from './useUserRole';
+export * from './usePatientRecord';

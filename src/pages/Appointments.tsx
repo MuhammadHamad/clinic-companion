@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -256,6 +257,31 @@ export default function Appointments() {
     });
     setIsFormOpen(true);
   };
+
+  // "Book appointment" on a customer's page lands here as /appointments?book=<customer id>:
+  // open the booking form for today with that customer already chosen.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const bookFor = searchParams.get('book');
+  useEffect(() => {
+    if (!bookFor) return;
+    const today = new Date();
+    setSelectedDate(today);
+    setIsTempPatientMode(false);
+    setFormData({
+      patient_id: bookFor,
+      appointment_date: formatDate(today),
+      start_time: '',
+      duration: '30',
+      appointment_type: '',
+      reason_for_visit: '',
+      notes: '',
+    });
+    setIsFormOpen(true);
+    // Drop the parameter so a refresh does not reopen the form.
+    setSearchParams({}, { replace: true });
+    // formatDate only reads its argument.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookFor]);
 
   const openAppointmentDetail = (appointment: Appointment) => {
     setSelectedAppointment(appointment);

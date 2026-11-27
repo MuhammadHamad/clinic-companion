@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Invoice } from '@/types';
 import { cn } from '@/lib/utils';
-import { CreditCard, Pencil, Save, X } from 'lucide-react';
+import { CreditCard, Pencil, Printer, Save, X } from 'lucide-react';
 
 export function InvoiceViewDialog({
   open,
@@ -13,12 +14,18 @@ export function InvoiceViewDialog({
   invoice,
   onUpdatePayment,
   onUpdateDiscount,
+  presentation = 'dialog',
+  paymentLabel = 'Update Payment',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   invoice: Invoice | null;
   onUpdatePayment?: (invoice: Invoice) => void;
-  onUpdateDiscount?: (invoice: Invoice, discountAmount: number) => Promise<void> | void;
+  /** Return false when the discount could not be saved, so the view keeps the old figures. */
+  onUpdateDiscount?: (invoice: Invoice, discountAmount: number) => Promise<void | boolean> | void | boolean;
+  /** 'panel' shows the invoice in a side panel beside the page; 'dialog' (the default) in a pop-up. */
+  presentation?: 'dialog' | 'panel';
+  paymentLabel?: string;
 }) {
   const [isEditingDiscount, setIsEditingDiscount] = useState(false);
   const [discountDraft, setDiscountDraft] = useState<string>('');
@@ -90,7 +97,8 @@ export function InvoiceViewDialog({
 
     setIsSavingDiscount(true);
     try {
-      await onUpdateDiscount(localInvoice, sanitized);
+      const saved = await onUpdateDiscount(localInvoice, sanitized);
+      if (saved === false) return;
 
       const nextTotal = totalsPreview?.total_amount ?? localInvoice.total_amount;
       const nextBalance = totalsPreview?.balance ?? localInvoice.balance;
@@ -109,9 +117,8 @@ export function InvoiceViewDialog({
     }
   };
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto invoice-print z-[60]">
+  const content = (
+    <>
         <DialogHeader className="pb-6 border-b border-border">
           <DialogTitle className="text-2xl font-bold text-foreground">
             Invoice {localInvoice?.invoice_number}
@@ -248,7 +255,7 @@ export function InvoiceViewDialog({
               </div>
             </div>
 
-            <DialogFooter className="flex-col sm:flex-row gap-2 sm:gap-3 pt-4 border-t border-border">
+            <DialogFooter className="no-print flex-col sm:flex-row gap-2 sm:gap-3 pt-4 border-t border-border">
               {isEditingDiscount ? (
                 <>
                   <Button
@@ -275,10 +282,16 @@ export function InvoiceViewDialog({
                 </>
               ) : (
                 <>
+                  {presentation === 'panel' && (
+                    <Button type="button" variant="outline" className="flex-1 h-11" onClick={handlePrint}>
+                      <Printer className="h-4 w-4 mr-2" />
+                      Print
+                    </Button>
+                  )}
                   {canUpdatePayment && onUpdatePayment && (
                     <Button className="flex-1 h-11" onClick={() => onUpdatePayment(localInvoice)}>
                       <CreditCard className="h-4 w-4 mr-2" />
-                      Update Payment
+                      {paymentLabel}
                     </Button>
                   )}
                 </>
@@ -286,6 +299,23 @@ export function InvoiceViewDialog({
             </DialogFooter>
           </div>
         )}
+    </>
+  );
+
+  if (presentation === 'panel') {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl invoice-print">
+          {content}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto invoice-print z-[60]">
+        {content}
       </DialogContent>
     </Dialog>
   );
