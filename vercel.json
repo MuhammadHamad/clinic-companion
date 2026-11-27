@@ -1,14 +1,14 @@
 {
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/(.*)",
       "has": [
         {
           "type": "host",
           "value": "endicodeclinic.vercel.app"
         }
       ],
-      "destination": "https://clinics.endicode.com/:path*",
+      "destination": "https://clinics.endicode.com/$1",
       "permanent": false
     }
   ],
