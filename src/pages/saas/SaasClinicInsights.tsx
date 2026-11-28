@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { ChevronLeft } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,6 @@ type ProfileRow = {
 };
 
 function SaasClinicInsights() {
-  const navigate = useNavigate();
   const { clinicId } = useParams();
   const { setActiveClinicId } = useTenant();
 
@@ -122,14 +122,14 @@ function SaasClinicInsights() {
         ]);
 
       if (clinicRes.error) {
-        nextWarnings.push('Clinic info unavailable (missing table or permission).');
+        nextWarnings.push('Clinic details');
       }
 
-      if (customersRes.error) nextWarnings.push('Patients count unavailable (permission restricted by RLS).');
-      if (invoicesRes.error) nextWarnings.push('Invoices count unavailable (permission restricted by RLS).');
-      if (usersRes.error) nextWarnings.push('Staff count unavailable (permission restricted by RLS).');
-      if (revenueRes.error) nextWarnings.push('Revenue unavailable (permission restricted by RLS).');
-      if (outstandingRes.error) nextWarnings.push('Outstanding unavailable (permission restricted by RLS).');
+      if (customersRes.error) nextWarnings.push('Patients count');
+      if (invoicesRes.error) nextWarnings.push('Invoices count');
+      if (usersRes.error) nextWarnings.push('Staff count');
+      if (revenueRes.error) nextWarnings.push('Revenue');
+      if (outstandingRes.error) nextWarnings.push('Outstanding');
 
       const customers = customersRes.error ? null : customersRes.count ?? 0;
       const invoices = invoicesRes.error ? null : invoicesRes.count ?? 0;
@@ -145,14 +145,14 @@ function SaasClinicInsights() {
       if (!recentInvoicesRes.error) {
         nextRecentInvoices = (recentInvoicesRes.data || []) as any;
       } else {
-        nextWarnings.push('Recent invoices unavailable (permission restricted by RLS).');
+        nextWarnings.push('Recent invoices');
       }
 
       let nextTopCustomers: TopCustomerRow[] = [];
       if (!topCustomersRes.error) {
         nextTopCustomers = (topCustomersRes.data || []) as any;
       } else {
-        nextWarnings.push('Top outstanding patients unavailable (permission restricted by RLS).');
+        nextWarnings.push('Top outstanding patients');
       }
 
       const rolesRes = await supabase
@@ -171,13 +171,13 @@ function SaasClinicInsights() {
           : { data: [], error: null };
 
         if (profilesRes.error) {
-          nextWarnings.push('Staff profiles unavailable (permission restricted by RLS).');
+          nextWarnings.push('Staff profiles');
         }
 
         const profilesById = new Map(((profilesRes.data || []) as ProfileRow[]).map((p) => [p.id, p] as const));
         nextStaff = roleRows.map((r) => ({ ...r, profile: profilesById.get(r.user_id) || null }));
       } else {
-        nextWarnings.push('Staff list unavailable (permission restricted by RLS).');
+        nextWarnings.push('Staff list');
       }
 
       if (cancelled) return;
@@ -198,33 +198,22 @@ function SaasClinicInsights() {
     };
   }, [clinicId, monthStart]);
 
-  const title = clinic?.name ? `Clinic Insights • ${clinic.name}` : 'Clinic Insights';
+  const title = clinic?.name || (isLoading ? 'Clinic' : 'Clinic not found');
 
   return (
     <div className="min-h-screen">
-      <Header title={title} subtitle={clinic?.slug ? `Slug: ${clinic.slug}` : 'Key metrics and recent activity'} />
+      <Header title={title} subtitle="Numbers and recent activity for this clinic" />
 
-      <div className="p-6 space-y-6 animate-fade-in">
-        <div className="flex items-center justify-between">
-          <Button variant="outline" onClick={() => navigate('/saas/clinics')}>Back to Clinics</Button>
-          <div className="text-sm text-muted-foreground">
-            {isLoading ? 'Loading…' : clinic ? `Clinic ID: ${clinic.id}` : '—'}
-          </div>
-        </div>
+      <div className="space-y-4 p-4 sm:p-6">
+        <Link to="/saas/clinics" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          All clinics
+        </Link>
 
         {warnings.length > 0 && (
-          <Card className="border-warning/30 bg-warning/5">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Notes</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {warnings.map((w) => (
-                <div key={w} className="text-sm text-muted-foreground">
-                  {w}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <p role="status" className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">
+            Could not load: {warnings.join(', ').toLowerCase()}. Check the connection and reload the page.
+          </p>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">

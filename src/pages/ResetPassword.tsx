@@ -109,7 +109,7 @@ export default function ResetPassword() {
     const nextErrors: Record<string, string> = {};
 
     if (!password) {
-      nextErrors.password = 'Password is required';
+      nextErrors.password = 'Enter a new password.';
     } else if (password.length < 8) {
       nextErrors.password = 'Password must be at least 8 characters';
     } else {
@@ -123,9 +123,9 @@ export default function ResetPassword() {
     }
 
     if (!confirmPassword) {
-      nextErrors.confirmPassword = 'Confirm password is required';
+      nextErrors.confirmPassword = 'Type the password again.';
     } else if (password && password !== confirmPassword) {
-      nextErrors.confirmPassword = 'Passwords do not match';
+      nextErrors.confirmPassword = 'The two passwords are different.';
     }
 
     setErrors(nextErrors);
@@ -167,7 +167,7 @@ export default function ResetPassword() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-muted-foreground">Verifying reset link...</p>
+          <p className="text-muted-foreground">Checking your link…</p>
         </div>
       </div>
     );
@@ -175,21 +175,22 @@ export default function ResetPassword() {
 
   if (!isValidSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-8">
-        <div className="w-full max-w-md space-y-6 text-center">
-          <div className="flex items-center justify-center gap-3 mb-8">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary">
-              <BrandMark className="h-7 w-7 text-primary-foreground" />
+      <div className="flex min-h-screen items-start justify-center bg-background px-4 py-10 sm:items-center sm:p-8">
+        <div className="w-full max-w-md space-y-7">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
+              <BrandMark className="h-6 w-6 text-primary-foreground" />
             </div>
+            <p className="font-display text-lg font-semibold text-foreground">Endicode Clinic</p>
           </div>
-          <h2 className="text-2xl font-display font-bold text-foreground">
-            Invalid Reset Link
-          </h2>
-          <p className="text-muted-foreground">
-            This password reset link is invalid or has expired.
-          </p>
-          <Button onClick={() => navigate('/login')} className="w-full">
-            Back to Login
+          <div>
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">This link no longer works</h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              A password link can be used once, and only for a limited time. Ask for a new one from the sign-in page.
+            </p>
+          </div>
+          <Button onClick={() => navigate('/login')} className="h-11 w-full">
+            Back to sign in
           </Button>
         </div>
       </div>
@@ -197,36 +198,34 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-8">
-      <div className="w-full max-w-md space-y-8">
-        <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary">
-            <BrandMark className="h-7 w-7 text-primary-foreground" />
+    <div className="flex min-h-screen items-start justify-center bg-background px-4 py-10 sm:items-center sm:p-8">
+      <div className="w-full max-w-md space-y-7">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
+            <BrandMark className="h-6 w-6 text-primary-foreground" />
           </div>
-          <div>
-            <h1 className="text-2xl font-display font-bold">Endicode Clinic</h1>
-            <p className="text-sm text-muted-foreground">Clinic Management</p>
-          </div>
+          <p className="font-display text-lg font-semibold text-foreground">Endicode Clinic</p>
         </div>
 
-        <div className="text-center">
-          <h2 className="text-2xl font-display font-bold text-foreground">
-            Set New Password
-          </h2>
-          <p className="mt-2 text-muted-foreground">
-            Enter your new password below
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Set a new password</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            At least 8 characters, with upper and lower case letters, a number and a symbol.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           <div className="space-y-2">
             <label htmlFor="password" className="form-label">
-              New Password
+              New password
             </label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
               <Input
                 id="password"
+                autoComplete="new-password"
+                aria-invalid={!!errors.password}
+                aria-describedby={errors.password ? 'password-error' : undefined}
                 type={showPassword ? 'text' : 'password'}
                 placeholder="••••••••"
                 value={password}
@@ -247,24 +246,28 @@ export default function ResetPassword() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
               >
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
             {!!errors.password && (
-              <p className="text-sm text-destructive">{errors.password}</p>
+              <p id="password-error" role="alert" className="text-sm font-medium text-destructive">{errors.password}</p>
             )}
           </div>
 
           <div className="space-y-2">
             <label htmlFor="confirmPassword" className="form-label">
-              Confirm Password
+              Type it again
             </label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
               <Input
                 id="confirmPassword"
+                autoComplete="new-password"
+                aria-invalid={!!errors.confirmPassword}
+                aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined}
                 type={showPassword ? 'text' : 'password'}
                 placeholder="••••••••"
                 value={confirmPassword}
@@ -285,13 +288,14 @@ export default function ResetPassword() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
               >
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
             {!!errors.confirmPassword && (
-              <p className="text-sm text-destructive">{errors.confirmPassword}</p>
+              <p id="confirmPassword-error" role="alert" className="text-sm font-medium text-destructive">{errors.confirmPassword}</p>
             )}
           </div>
 
@@ -299,10 +303,10 @@ export default function ResetPassword() {
             {isLoading ? (
               <div className="flex items-center gap-2">
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
-                <span>Updating password...</span>
+                <span>Saving…</span>
               </div>
             ) : (
-              'Update Password'
+              'Save new password'
             )}
           </Button>
         </form>

@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { BrandMark } from '@/components/BrandMark';
 import { useTenant } from '@/contexts/TenantContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -305,7 +305,7 @@ export default function PendingApproval() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-muted-foreground">Loading...</p>
+          <p className="text-muted-foreground">Loading…</p>
         </div>
       </div>
     );
@@ -318,64 +318,72 @@ export default function PendingApproval() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
-      <Card className="w-full max-w-lg">
-        <CardHeader>
-          <CardTitle>
+    <div className="flex min-h-screen items-start justify-center bg-background px-4 py-10 sm:items-center sm:p-8">
+      <div className="w-full max-w-md space-y-7">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
+            <BrandMark className="h-6 w-6 text-primary-foreground" />
+          </div>
+          <p className="font-display text-lg font-semibold text-foreground">Endicode Clinic</p>
+        </div>
+
+        <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-foreground">
             {requestLoading || !hasLoadedRequest
-              ? 'Checking request status'
+              ? 'Checking your request'
               : requestError
-                ? 'Request status unavailable'
+                ? 'Could not check your request'
                 : !latestRequest
-                  ? 'Request not found'
+                  ? 'No request found'
                   : requestStatus === 'rejected'
-                    ? 'Request Rejected'
-                    : 'Approval Pending'}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+                    ? 'Request not approved'
+                    : 'Waiting for approval'}
+          </h1>
           {requestLoading || !hasLoadedRequest ? (
-            <div className="text-sm text-muted-foreground">Loading request status…</div>
+            <p className="text-sm text-muted-foreground">One moment…</p>
           ) : requestError ? (
-            <div className="text-sm text-destructive">{requestError}</div>
+            <p role="alert" className="text-sm text-destructive">{requestError}</p>
           ) : !latestRequest ? (
-            <div className="text-sm text-muted-foreground">
-              No request was found for this account. Please sign up again.
-            </div>
+            <p className="text-sm text-muted-foreground">There is no clinic request for this account. Log out and register the clinic again.</p>
           ) : requestStatus === 'rejected' ? (
-            <div className="text-sm text-muted-foreground">
-              Your clinic signup request was rejected by an administrator.
-            </div>
+            <p className="text-sm text-muted-foreground">
+              Your clinic's request was not approved. Check the details and apply again, or contact us if you think this is a mistake.
+            </p>
           ) : (
-            <div className="text-sm text-muted-foreground">
-              Your clinic signup request has been received and is currently pending approval.
-            </div>
+            <p className="text-sm text-muted-foreground">
+              We have your clinic's details. You can use the app as soon as it is approved. If you have not confirmed your email address yet, open the link
+              we emailed you; Resend email sends it again.
+            </p>
           )}
 
-          {error ? <div className="text-sm text-destructive">{error}</div> : null}
-          <div className="text-sm text-muted-foreground">
-            Signed in as: <span className="font-medium text-foreground">{user?.email || '—'}</span>
-          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <p className="text-sm text-muted-foreground">
+            Signed in as <span className="break-all font-medium text-foreground">{user?.email || '—'}</span>
+          </p>
           <TurnstileWidget onToken={setCaptchaToken} resetKey={captchaResetKey} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {!requestLoading && hasLoadedRequest && !requestError && !!latestRequest && requestStatus === 'rejected' ? (
               <Button onClick={handleReapply} disabled={requestLoading}>
-                Re-apply
+                Apply again
               </Button>
             ) : (
-              <Button variant="outline" onClick={() => loadLatestRequest(true)} disabled={requestLoading}>
-                Refresh
+              <Button onClick={() => loadLatestRequest(true)} disabled={requestLoading}>
+                Check again
               </Button>
             )}
             <Button variant="outline" onClick={handleResendVerification} disabled={isResending}>
               {isResending ? 'Sending…' : 'Resend email'}
             </Button>
-            <Button variant="destructive" onClick={handleLogout}>
-              Logout
+            <Button variant="ghost" onClick={handleLogout}>
+              Log out
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

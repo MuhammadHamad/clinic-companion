@@ -66,7 +66,7 @@ export default function SaasUsers() {
 
     if (rolesRes.error) {
       setRows([]);
-      setSetupWarning('User roles are not accessible yet (RLS policy likely restricts reading user_roles).');
+      setSetupWarning('Could not load user roles. Check the connection and reload the page.');
     } else {
       const next = (rolesRes.data || []) as UserRoleRow[];
       setRows(next);
@@ -74,14 +74,14 @@ export default function SaasUsers() {
 
     if (profilesRes.error) {
       setProfiles([]);
-      setSetupWarning((prev) => prev || 'Profiles are not accessible yet (profiles table or RLS may be missing).');
+      setSetupWarning((prev) => prev || 'Could not load names and emails. Check the connection and reload the page.');
     } else {
       setProfiles((profilesRes.data || []) as ProfileRow[]);
     }
 
     if (clinicsRes.error) {
       setClinics([]);
-      setSetupWarning((prev) => prev || 'Clinics are not accessible yet (clinics table or RLS may be missing).');
+      setSetupWarning((prev) => prev || 'Could not load clinic names. Check the connection and reload the page.');
     } else {
       setClinics((clinicsRes.data || []) as ClinicRow[]);
     }
@@ -277,27 +277,19 @@ export default function SaasUsers() {
 
   return (
     <div className="min-h-screen">
-      <Header title="Users" subtitle="Manage user roles (MVP)" />
+      <Header title="Users" subtitle="Everyone with access to a clinic, and their role" />
 
-      <div className="p-6 space-y-6 animate-fade-in">
+      <div className="space-y-4 p-4 sm:p-6">
         {setupWarning && (
-          <Card className="border-warning/30 bg-warning/5">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Setup required</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-muted-foreground space-y-2">
-              <div>{setupWarning}</div>
-              <div>
-                Next step: we will add a super_admin RLS policy on user_roles so this page can list and manage all users.
-              </div>
-            </CardContent>
-          </Card>
+          <p role="status" className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">
+            {setupWarning}
+          </p>
         )}
 
         <div className="flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
           <div className="flex gap-3">
             <Input
-              placeholder="Search by name, email, clinic, or user_id"
+              placeholder="Search by name, email or clinic"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-64"
@@ -311,7 +303,7 @@ export default function SaasUsers() {
                 <SelectItem value="admin">Admin</SelectItem>
                 <SelectItem value="dentist">Dentist</SelectItem>
                 <SelectItem value="receptionist">Receptionist</SelectItem>
-                <SelectItem value="super_admin">Super Admin</SelectItem>
+                <SelectItem value="super_admin">Platform admin</SelectItem>
               </SelectContent>
             </Select>
 
@@ -460,7 +452,7 @@ export default function SaasUsers() {
                               <SelectItem value="admin">Admin</SelectItem>
                               <SelectItem value="dentist">Dentist</SelectItem>
                               <SelectItem value="receptionist">Receptionist</SelectItem>
-                              <SelectItem value="super_admin">Super Admin</SelectItem>
+                              <SelectItem value="super_admin">Platform admin</SelectItem>
                             </SelectContent>
                           </Select>
 

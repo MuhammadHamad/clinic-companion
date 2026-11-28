@@ -5,11 +5,11 @@ export const patientSchema = z.object({
   first_name: z.string()
     .min(1, 'First name is required')
     .max(50, 'First name must be less than 50 characters')
-    .regex(/^[a-zA-Z\s'-]+$/, 'First name can only contain letters, spaces, hyphens, and apostrophes'),
+    .regex(/^[\p{L}\p{M}\s'’.-]+$/u, 'First name can only contain letters, spaces, dots, hyphens and apostrophes'),
   last_name: z.string()
     .min(1, 'Last name is required')
     .max(50, 'Last name must be less than 50 characters')
-    .regex(/^[a-zA-Z\s'-]+$/, 'Last name can only contain letters, spaces, hyphens, and apostrophes'),
+    .regex(/^[\p{L}\p{M}\s'’.-]+$/u, 'Last name can only contain letters, spaces, dots, hyphens and apostrophes'),
   phone: z.string()
     .min(1, 'Phone number is required')
     .regex(/^[\d\s\-\+\(\)]+$/, 'Please enter a valid phone number')
@@ -127,7 +127,7 @@ export const inventoryItemSchema = z.object({
   item_name: z.string()
     .min(1, 'Item name is required')
     .max(100, 'Item name must be less than 100 characters')
-    .regex(/^[a-zA-Z0-9\s\-_]+$/, 'Item name can only contain letters, numbers, spaces, hyphens, and underscores'),
+    .regex(/^[\p{L}\p{M}\p{N}\s\-_&.,/()+%#'’]+$/u, 'Item name can use letters, numbers, spaces and - _ & . , / ( ) + % # \''),
   description: z.string()
     .max(500, 'Description must be less than 500 characters')
     .optional()
@@ -227,7 +227,7 @@ export const clinicSchema = z.object({
   name: z.string()
     .min(1, 'Clinic name is required')
     .max(100, 'Clinic name must be less than 100 characters')
-    .regex(/^[a-zA-Z0-9\s\-_&]+$/, 'Clinic name can only contain letters, numbers, spaces, hyphens, underscores, and ampersands'),
+    .regex(/^[\p{L}\p{M}\p{N}\s\-_&.,'’()]+$/u, 'Clinic name can use letters, numbers, spaces and - _ & . , \' ( )'),
   slug: z.string()
     .min(1, 'Slug is required')
     .max(50, 'Slug must be less than 50 characters')
@@ -251,11 +251,11 @@ export const userProfileSchema = z.object({
   first_name: z.string()
     .min(1, 'First name is required')
     .max(50, 'First name must be less than 50 characters')
-    .regex(/^[a-zA-Z\s-']+$/, 'First name can only contain letters, spaces, hyphens, and apostrophes'),
+    .regex(/^[\p{L}\p{M}\s'’.-]+$/u, 'First name can only contain letters, spaces, dots, hyphens and apostrophes'),
   last_name: z.string()
     .min(1, 'Last name is required')
     .max(50, 'Last name must be less than 50 characters')
-    .regex(/^[a-zA-Z\s-']+$/, 'Last name can only contain letters, spaces, hyphens, and apostrophes'),
+    .regex(/^[\p{L}\p{M}\s'’.-]+$/u, 'Last name can only contain letters, spaces, dots, hyphens and apostrophes'),
 });
 
 // Authentication schemas

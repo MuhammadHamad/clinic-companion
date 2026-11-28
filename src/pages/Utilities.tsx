@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
@@ -46,6 +46,7 @@ import { useExpenses, useUserRole } from '@/hooks';
 import type { Expense, PaymentMethod, ExpenseType, RecurringExpense } from '@/types';
 import { Plus, RefreshCw, Trash2, Pencil, ChevronLeft, ChevronRight, Calendar, CheckCircle2, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { parseAmount } from '@/lib/format';
 
  const formatDateInputValue = (date: Date) => {
    const y = date.getFullYear();
@@ -158,10 +159,11 @@ export default function Utilities() {
   const [deleteCategoryId, setDeleteCategoryId] = useState<string | null>(null);
   const [expenseTypeFilter, setExpenseTypeFilter] = useState<ExpenseType>('ad_hoc');
 
-  const isExpenseSaveDisabled = useMemo(() => {
-    const amount = Number(expenseForm.amount);
-    return !expenseForm.expense_date || expenseForm.category_id === 'none' || !Number.isFinite(amount);
-  }, [expenseForm.amount, expenseForm.category_id, expenseForm.expense_date]);
+  // Problems are shown under their field (the Save button used to stay greyed out with no reason given).
+  const [expenseErrors, setExpenseErrors] = useState<{ date?: string; amount?: string; category?: string; description?: string; vendor?: string }>({});
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const savingExpenseRef = useRef(false);
+  const isExpenseSaveDisabled = isSavingExpense;
 
   // Month navigation helpers
   const goToPreviousMonth = () => {
@@ -304,6 +306,7 @@ export default function Utilities() {
   }, [expenses]);
 
   const openCreateExpense = () => {
+    setExpenseErrors({});
     setExpenseDialogMode('create');
     setEditingExpenseId(null);
     setExpenseForm({ ...emptyForm(), expense_type: expenseTypeFilter, is_recurring: expenseTypeFilter === 'recurring' });
@@ -311,6 +314,7 @@ export default function Utilities() {
   };
 
   const openEditExpense = (expense: Expense) => {
+    setExpenseErrors({});
     setExpenseDialogMode('edit');
     setEditingExpenseId(expense.id);
     setExpenseForm({
@@ -328,8 +332,34 @@ export default function Utilities() {
   };
 
   const handleSaveExpense = async () => {
-    const amount = Number(expenseForm.amount);
-    if (!expenseForm.expense_date || expenseForm.category_id === 'none' || !Number.isFinite(amount)) return;
+    if (savingExpenseRef.current) return;
+    const amount = parseAmount(expenseForm.amount);
+    const errors: typeof expenseErrors = {};
+    if (!expenseForm.expense_date) errors.date = 'Choose the date.';
+    if (!String(expenseForm.amount).trim()) errors.amount = 'Enter the amount.';
+    else if (amount === null) errors.amount = 'Enter the amount as a number, like 1500 or 1500.50.';
+    else if (amount <= 0) errors.amount = 'Enter an amount above zero.';
+    else if (amount > 10_000_000) errors.amount = 'That amount is too large. Check the number.';
+    if (expenseForm.category_id === 'none') errors.category = 'Choose a category.';
+    if (expenseForm.description.trim().length > 200) errors.description = 'Keep the description under 200 characters.';
+    if (expenseForm.vendor_name.trim().length > 100) errors.vendor = 'Keep this under 100 characters.';
+    setExpenseErrors(errors);
+    if (Object.keys(errors).length > 0 || amount === null) {
+      const first = (['date', 'amount', 'category', 'description', 'vendor'] as const).find((k) => errors[k]);
+      if (first) window.setTimeout(() => document.getElementById(`expense-${first}`)?.focus(), 0);
+      return;
+    }
+    savingExpenseRef.current = true;
+    setIsSavingExpense(true);
+    try {
+      await saveExpense(amount);
+    } finally {
+      savingExpenseRef.current = false;
+      setIsSavingExpense(false);
+    }
+  };
+
+  const saveExpense = async (amount: number) => {
 
     const categoryName = categories.find((c) => c.id === expenseForm.category_id)?.name;
     const description = expenseForm.description.trim() || categoryName || 'Expense';
@@ -772,21 +802,46 @@ export default function Utilities() {
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <Label>Date</Label>
+                <Label htmlFor="expense-date">Date</Label>
                 <Input
+                  id="expense-date"
                   type="date"
                   value={expenseForm.expense_date}
-                  onChange={(e) => setExpenseForm((p) => ({ ...p, expense_date: e.target.value }))}
+                  aria-invalid={!!expenseErrors.date}
+                  aria-describedby={expenseErrors.date ? 'expense-date-error' : undefined}
+                  className={expenseErrors.date ? 'border-destructive' : undefined}
+                  onChange={(e) => {
+                    setExpenseForm((p) => ({ ...p, expense_date: e.target.value }));
+                    setExpenseErrors((p) => ({ ...p, date: undefined }));
+                  }}
                 />
+                {expenseErrors.date && (
+                  <p id="expense-date-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {expenseErrors.date}
+                  </p>
+                )}
               </div>
               <div>
-                <Label>Amount</Label>
+                <Label htmlFor="expense-amount">Amount (Rs.)</Label>
                 <Input
-                  type="number"
+                  id="expense-amount"
+                  inputMode="decimal"
+                  autoComplete="off"
                   value={expenseForm.amount}
-                  onChange={(e) => setExpenseForm((p) => ({ ...p, amount: e.target.value }))}
-                  placeholder="0"
+                  aria-invalid={!!expenseErrors.amount}
+                  aria-describedby={expenseErrors.amount ? 'expense-amount-error' : undefined}
+                  className={expenseErrors.amount ? 'border-destructive' : undefined}
+                  onChange={(e) => {
+                    setExpenseForm((p) => ({ ...p, amount: e.target.value }));
+                    setExpenseErrors((p) => ({ ...p, amount: undefined }));
+                  }}
+                  placeholder="1500"
                 />
+                {expenseErrors.amount && (
+                  <p id="expense-amount-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {expenseErrors.amount}
+                  </p>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <Label>Expense Type *</Label>
@@ -804,15 +859,21 @@ export default function Utilities() {
                 </Select>
               </div>
               <div className="sm:col-span-2">
-                <Label>Category *</Label>
+                <Label htmlFor="expense-category">Category</Label>
                 <div className="flex items-center gap-2">
                   <Select
                     value={expenseForm.category_id}
                     onValueChange={(v) => {
                       setExpenseForm((p) => ({ ...p, category_id: v }));
+                      setExpenseErrors((p) => ({ ...p, category: undefined }));
                     }}
                   >
-                    <SelectTrigger className="flex-1">
+                    <SelectTrigger
+                      id="expense-category"
+                      aria-invalid={!!expenseErrors.category}
+                      aria-describedby={expenseErrors.category ? 'expense-category-error' : undefined}
+                      className={cn('flex-1', expenseErrors.category && 'border-destructive')}
+                    >
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -955,6 +1016,11 @@ export default function Utilities() {
                     </DialogContent>
                   </Dialog>
                 </div>
+                {expenseErrors.category && (
+                  <p id="expense-category-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {expenseErrors.category}
+                  </p>
+                )}
               </div>
               <div>
                 <Label>Payment Method</Label>
@@ -973,20 +1039,42 @@ export default function Utilities() {
                 </Select>
               </div>
               <div className="sm:col-span-2">
-                <Label>Description</Label>
+                <Label htmlFor="expense-description">Description</Label>
                 <Input
+                  id="expense-description"
                   value={expenseForm.description}
-                  onChange={(e) => setExpenseForm((p) => ({ ...p, description: e.target.value }))}
+                  aria-invalid={!!expenseErrors.description}
+                  aria-describedby={expenseErrors.description ? 'expense-description-error' : undefined}
+                  onChange={(e) => {
+                    setExpenseForm((p) => ({ ...p, description: e.target.value }));
+                    setExpenseErrors((p) => ({ ...p, description: undefined }));
+                  }}
                   placeholder="e.g. Assistant salary"
                 />
+                {expenseErrors.description && (
+                  <p id="expense-description-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {expenseErrors.description}
+                  </p>
+                )}
               </div>
               <div className="sm:col-span-2">
-                <Label>Vendor / Paid To</Label>
+                <Label htmlFor="expense-vendor">Vendor / Paid To</Label>
                 <Input
+                  id="expense-vendor"
                   value={expenseForm.vendor_name}
-                  onChange={(e) => setExpenseForm((p) => ({ ...p, vendor_name: e.target.value }))}
+                  aria-invalid={!!expenseErrors.vendor}
+                  aria-describedby={expenseErrors.vendor ? 'expense-vendor-error' : undefined}
+                  onChange={(e) => {
+                    setExpenseForm((p) => ({ ...p, vendor_name: e.target.value }));
+                    setExpenseErrors((p) => ({ ...p, vendor: undefined }));
+                  }}
                   placeholder="e.g. Electricity company"
                 />
+                {expenseErrors.vendor && (
+                  <p id="expense-vendor-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {expenseErrors.vendor}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -995,7 +1083,7 @@ export default function Utilities() {
                 Cancel
               </Button>
               <Button type="submit" disabled={isExpenseSaveDisabled}>
-                Save
+                {isSavingExpense ? 'Saving…' : 'Save'}
               </Button>
             </DialogFooter>
           </form>

@@ -125,7 +125,8 @@ export default function Login() {
     e.preventDefault();
 
     const nextErrors: Record<string, string> = {};
-    if (!email.trim()) nextErrors.email = 'Email is required';
+    if (!email.trim()) nextErrors.email = 'Enter your email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) nextErrors.email = 'Check the email address, like name@example.com.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     if (isCaptchaMissing()) return;
@@ -170,8 +171,9 @@ export default function Login() {
     if (isLoading) return;
 
     const nextErrors: Record<string, string> = {};
-    if (!email.trim()) nextErrors.email = 'Email is required';
-    if (!password) nextErrors.password = 'Password is required';
+    if (!email.trim()) nextErrors.email = 'Enter your email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) nextErrors.email = 'Check the email address, like name@example.com.';
+    if (!password) nextErrors.password = 'Enter your password.';
 
     if (isSignUp) {
       if (!clinicName.trim()) nextErrors.clinicName = 'Clinic name is required';
@@ -436,92 +438,74 @@ export default function Login() {
   };
 
   const getTitle = () => {
-    if (isForgotPassword) return 'Reset password';
-    if (isSignUp) return 'Create an account';
-    return 'Welcome back';
+    if (isForgotPassword) return 'Reset your password';
+    if (isSignUp) return 'Register your clinic';
+    return 'Sign in';
   };
 
   const getSubtitle = () => {
-    if (isForgotPassword) return "Enter your email and we'll send you a reset link";
-    if (isSignUp) return 'Sign up to get started';
-    return 'Sign in to your account to continue';
+    if (isForgotPassword) return "Enter your email and we'll send you a link to set a new password.";
+    if (isSignUp) return 'Tell us about your clinic. We approve new clinics before their first sign-in.';
+    return 'Welcome back. Sign in to your clinic.';
   };
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left side - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-primary via-primary to-primary/80 p-12 flex-col justify-between relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-20 left-20 w-72 h-72 bg-white rounded-full blur-3xl" />
-          <div className="absolute bottom-20 right-20 w-96 h-96 bg-white rounded-full blur-3xl" />
-        </div>
-        
-        <div className="relative">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/20 backdrop-blur">
-              <BrandMark className="h-7 w-7 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-display font-bold text-white">Endicode Clinic</h1>
-              <p className="text-sm text-white/70">Clinic Management System</p>
-            </div>
+    <div className="flex min-h-screen bg-background">
+      {/* Left: the brand, on large screens only. Flat colour, no effects, in step with the app. */}
+      <div className="hidden w-[44%] max-w-xl flex-col justify-between bg-primary p-10 text-primary-foreground lg:flex xl:p-12">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/15">
+            <BrandMark className="h-6 w-6 text-white" />
+          </div>
+          <div>
+            <p className="font-display text-lg font-semibold leading-tight">Endicode Clinic</p>
+            <p className="text-sm text-white/75">For dental clinics in Pakistan</p>
           </div>
         </div>
 
-        <div className="relative space-y-6">
-          <h2 className="text-4xl font-display font-bold text-white leading-tight">
-            Streamline Your<br />Clinic Operations
-          </h2>
-          <p className="text-lg text-white/80 max-w-md">
-            Manage patients, appointments, invoices, and inventory all in one place. 
-            Built for clinics in Pakistan.
-          </p>
-          <div className="flex gap-6 text-white/60 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-success" />
-              <span>Patient Management</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-success" />
-              <span>Appointment Scheduling</span>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <h1 className="font-display text-3xl font-semibold leading-tight xl:text-4xl">Run your clinic from one screen.</h1>
+          <ul className="space-y-3 text-base text-white/90">
+            {[
+              "See today's patients and who is next",
+              'Bill in rupees and know what is still owed',
+              "Keep each patient's appointments, bills and payments together",
+            ].map((line) => (
+              <li key={line} className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                {line}
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <div className="relative text-sm text-white/50">
-          2024 Endicode Clinic. All rights reserved.
-        </div>
+        <p className="text-sm text-white/60">© {new Date().getFullYear()} Endicode</p>
       </div>
 
-      {/* Right side - Login form */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-background">
-        <div className="w-full max-w-md space-y-8">
-          <div className="lg:hidden flex items-center justify-center gap-3 mb-8">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary">
-              <BrandMark className="h-7 w-7 text-primary-foreground" />
+      {/* Right: the form. */}
+      <div className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center sm:p-8">
+        <div className="w-full max-w-md space-y-7">
+          <div className="flex items-center gap-3 lg:hidden">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
+              <BrandMark className="h-6 w-6 text-primary-foreground" />
             </div>
-            <div>
-              <h1 className="text-2xl font-display font-bold">Endicode Clinic</h1>
-              <p className="text-sm text-muted-foreground">Clinic Management</p>
-            </div>
+            <p className="font-display text-lg font-semibold text-foreground">Endicode Clinic</p>
           </div>
 
-          <div className="text-center lg:text-left">
-            <h2 className="text-2xl font-display font-bold text-foreground">
-              {getTitle()}
-            </h2>
-            <p className="mt-2 text-muted-foreground">
-              {getSubtitle()}
-            </p>
+          <div>
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-foreground">{getTitle()}</h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">{getSubtitle()}</p>
           </div>
 
           {isForgotPassword ? (
             resetEmailSent ? (
-              <div className="space-y-6 text-center">
-                <div className="p-4 bg-success/10 rounded-lg border border-success/20">
-                  <p className="text-success font-medium">Check your email!</p>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    We've sent a password reset link to {email}
+              <div className="space-y-5">
+                <div role="status" className="rounded-xl border border-success/25 bg-success/10 p-4">
+                  <p className="font-medium text-foreground">Check your email</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    If {email} has an account, a link to set a new password is on its way. Check the spam folder if it does not arrive.
                   </p>
                 </div>
                 <Button
@@ -532,11 +516,11 @@ export default function Login() {
                   variant="outline"
                   className="w-full"
                 >
-                  Back to Login
+                  Back to sign in
                 </Button>
               </div>
             ) : (
-              <form onSubmit={handleForgotPassword} className="space-y-5">
+              <form onSubmit={handleForgotPassword} noValidate className="space-y-5">
                 <div className="space-y-2">
                   <label htmlFor="email" className="form-label">
                     Email address
@@ -545,6 +529,8 @@ export default function Login() {
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                     <Input
                       id="email"
+                      aria-invalid={!!errors.email}
+                      aria-describedby={errors.email ? 'email-error' : undefined}
                       type="email"
                       placeholder="you@example.com"
                       value={email}
@@ -557,7 +543,7 @@ export default function Login() {
                     />
                   </div>
                   {!!errors.email && (
-                    <p className="text-sm text-destructive">{errors.email}</p>
+                    <p id="email-error" role="alert" className="text-sm font-medium text-destructive">{errors.email}</p>
                   )}
                 </div>
 
@@ -567,10 +553,10 @@ export default function Login() {
                   {isLoading ? (
                     <div className="flex items-center gap-2">
                       <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
-                      <span>Sending...</span>
+                      <span>Sending…</span>
                     </div>
                   ) : (
-                    'Send Reset Link'
+                    'Send reset link'
                   )}
                 </Button>
 
@@ -584,22 +570,24 @@ export default function Login() {
                     }}
                     className="text-sm text-muted-foreground hover:text-foreground transition-colors"
                   >
-                    Back to Login
+                    Back to sign in
                   </button>
                 </div>
               </form>
             )
           ) : (
             <>
-              <form onSubmit={handleSubmit} className="space-y-5">
+              <form onSubmit={handleSubmit} noValidate className="space-y-5">
                 {isSignUp && (
                   <>
                     <div className="space-y-2">
                       <label htmlFor="clinicName" className="form-label">
-                        Clinic Name
+                        Clinic name
                       </label>
                       <Input
                         id="clinicName"
+                        aria-invalid={!!errors.clinicName}
+                        aria-describedby={errors.clinicName ? 'clinicName-error' : undefined}
                         placeholder="e.g. Endicode Clinic"
                         value={clinicName}
                         onChange={(e) => {
@@ -609,7 +597,7 @@ export default function Login() {
                         disabled={isLoading}
                       />
                       {!!errors.clinicName && (
-                        <p className="text-sm text-destructive">{errors.clinicName}</p>
+                        <p id="clinicName-error" role="alert" className="text-sm font-medium text-destructive">{errors.clinicName}</p>
                       )}
                     </div>
 
@@ -620,6 +608,8 @@ export default function Login() {
                         </label>
                         <Input
                           id="clinicCity"
+                          aria-invalid={!!errors.clinicCity}
+                          aria-describedby={errors.clinicCity ? 'clinicCity-error' : undefined}
                           placeholder="e.g. Lahore"
                           value={clinicCity}
                           onChange={(e) => {
@@ -629,7 +619,7 @@ export default function Login() {
                           disabled={isLoading}
                         />
                         {!!errors.clinicCity && (
-                          <p className="text-sm text-destructive">{errors.clinicCity}</p>
+                          <p id="clinicCity-error" role="alert" className="text-sm font-medium text-destructive">{errors.clinicCity}</p>
                         )}
                       </div>
                       <div className="space-y-2">
@@ -638,6 +628,8 @@ export default function Login() {
                         </label>
                         <Input
                           id="clinicPhone"
+                          aria-invalid={!!errors.clinicPhone}
+                          aria-describedby={errors.clinicPhone ? 'clinicPhone-error' : undefined}
                           inputMode="numeric"
                           maxLength={12}
                           placeholder="e.g. 03xx-xxxxxxx"
@@ -649,7 +641,7 @@ export default function Login() {
                           disabled={isLoading}
                         />
                         {!!errors.clinicPhone && (
-                          <p className="text-sm text-destructive">{errors.clinicPhone}</p>
+                          <p id="clinicPhone-error" role="alert" className="text-sm font-medium text-destructive">{errors.clinicPhone}</p>
                         )}
                       </div>
                     </div>
@@ -660,6 +652,8 @@ export default function Login() {
                       </label>
                       <Input
                         id="clinicAddress"
+                        aria-invalid={!!errors.clinicAddress}
+                        aria-describedby={errors.clinicAddress ? 'clinicAddress-error' : undefined}
                         placeholder="e.g. Model Town, Street 5"
                         value={clinicAddress}
                         onChange={(e) => {
@@ -669,7 +663,7 @@ export default function Login() {
                         disabled={isLoading}
                       />
                       {!!errors.clinicAddress && (
-                        <p className="text-sm text-destructive">{errors.clinicAddress}</p>
+                        <p id="clinicAddress-error" role="alert" className="text-sm font-medium text-destructive">{errors.clinicAddress}</p>
                       )}
                     </div>
 
@@ -680,6 +674,8 @@ export default function Login() {
                         </label>
                         <Input
                           id="ownerName"
+                          aria-invalid={!!errors.ownerName}
+                          aria-describedby={errors.ownerName ? 'ownerName-error' : undefined}
                           placeholder="e.g. Dr. Ali"
                           value={ownerName}
                           onChange={(e) => {
@@ -689,7 +685,7 @@ export default function Login() {
                           disabled={isLoading}
                         />
                         {!!errors.ownerName && (
-                          <p className="text-sm text-destructive">{errors.ownerName}</p>
+                          <p id="ownerName-error" role="alert" className="text-sm font-medium text-destructive">{errors.ownerName}</p>
                         )}
                       </div>
                       <div className="space-y-2">
@@ -698,6 +694,8 @@ export default function Login() {
                         </label>
                         <Input
                           id="ownerPhone"
+                          aria-invalid={!!errors.ownerPhone}
+                          aria-describedby={errors.ownerPhone ? 'ownerPhone-error' : undefined}
                           inputMode="numeric"
                           maxLength={12}
                           placeholder="e.g. 03xx-xxxxxxx"
@@ -709,7 +707,7 @@ export default function Login() {
                           disabled={isLoading}
                         />
                         {!!errors.ownerPhone && (
-                          <p className="text-sm text-destructive">{errors.ownerPhone}</p>
+                          <p id="ownerPhone-error" role="alert" className="text-sm font-medium text-destructive">{errors.ownerPhone}</p>
                         )}
                       </div>
                     </div>
@@ -725,6 +723,8 @@ export default function Login() {
                     <Input
                       key={`email-${formKey}`}
                       id="email"
+                      aria-invalid={!!errors.email}
+                      aria-describedby={errors.email ? 'email-error' : undefined}
                       type="email"
                       placeholder="you@example.com"
                       value={email}
@@ -737,7 +737,7 @@ export default function Login() {
                     />
                   </div>
                   {!!errors.email && (
-                    <p className="text-sm text-destructive">{errors.email}</p>
+                    <p id="email-error" role="alert" className="text-sm font-medium text-destructive">{errors.email}</p>
                   )}
                 </div>
 
@@ -765,6 +765,9 @@ export default function Login() {
                     <Input
                       key={`password-${formKey}`}
                       id="password"
+                      autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                      aria-invalid={!!errors.password}
+                      aria-describedby={errors.password ? 'password-error' : undefined}
                       type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••"
                       value={password}
@@ -785,13 +788,14 @@ export default function Login() {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                     >
                       {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                     </button>
                   </div>
                   {!!errors.password && (
-                    <p className="text-sm text-destructive">{errors.password}</p>
+                    <p id="password-error" role="alert" className="text-sm font-medium text-destructive">{errors.password}</p>
                   )}
                 </div>
 
@@ -804,6 +808,8 @@ export default function Login() {
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                       <Input
                         id="confirmPassword"
+                        aria-invalid={!!errors.confirmPassword}
+                        aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined}
                         type={showPassword ? 'text' : 'password'}
                         placeholder="••••••••"
                         value={confirmPassword}
@@ -826,13 +832,14 @@ export default function Login() {
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                       >
                         {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                       </button>
                     </div>
                     {!!errors.confirmPassword && (
-                      <p className="text-sm text-destructive">{errors.confirmPassword}</p>
+                      <p id="confirmPassword-error" role="alert" className="text-sm font-medium text-destructive">{errors.confirmPassword}</p>
                     )}
                   </div>
                 )}
@@ -843,10 +850,10 @@ export default function Login() {
                   {isLoading ? (
                     <div className="flex items-center gap-2">
                       <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
-                      <span>{isSignUp ? 'Creating account...' : 'Signing in...'}</span>
+                      <span>{isSignUp ? 'Sending your request…' : 'Signing in…'}</span>
                     </div>
                   ) : (
-                    isSignUp ? 'Create account' : 'Sign in'
+                    isSignUp ? 'Register clinic' : 'Sign in'
                   )}
                 </Button>
               </form>
@@ -873,7 +880,15 @@ export default function Login() {
                   }}
                   className="text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Sign up"}
+                  {isSignUp ? (
+                    <>
+                      Already registered? <span className="font-medium text-primary">Sign in</span>
+                    </>
+                  ) : (
+                    <>
+                      New clinic? <span className="font-medium text-primary">Register it</span>
+                    </>
+                  )}
                 </button>
               </div>
             </>

@@ -82,7 +82,7 @@ export default function SaasClinicRequests() {
 
     if (error) {
       setRows([]);
-      setSetupWarning('Clinic requests table is not accessible yet (missing table or RLS policy).');
+      setSetupWarning('Could not load the requests. Check the connection and reload the page.');
     } else {
       const nextRows = (data || []) as ClinicRequestRow[];
       setRows(nextRows);
@@ -305,18 +305,13 @@ export default function SaasClinicRequests() {
 
   return (
     <div className="min-h-screen">
-      <Header title="Clinic Requests" subtitle="Approve or reject new clinic signups" />
+      <Header title="Requests" subtitle="New clinics waiting to be approved" />
 
-      <div className="p-6 space-y-6 animate-fade-in">
+      <div className="space-y-4 p-4 sm:p-6">
         {setupWarning && (
-          <Card className="border-warning/30 bg-warning/5">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Setup required</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-muted-foreground space-y-2">
-              <div>{setupWarning}</div>
-            </CardContent>
-          </Card>
+          <p role="status" className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">
+            {setupWarning}
+          </p>
         )}
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

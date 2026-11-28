@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { logger } from '@/lib/logger';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,7 @@ import { useInvoices, useInventory, usePatients } from '@/hooks';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import { shortMoney } from '@/lib/format';
+import { useCachedState } from '@/lib/pageCache';
 import { PAYMENT_METHOD_LABEL } from '@/components/patient-record/helpers';
 import { useTenant } from '@/contexts/TenantContext';
 
@@ -54,20 +55,24 @@ export default function Reports() {
   // Filter out void invoices for accurate reporting
   const activeInvoices = useMemo(() => invoices.filter((i) => !i.is_void), [invoices]);
 
-  const [paymentBreakdown, setPaymentBreakdown] = useState<{
+  // Remembered per clinic and date range, so coming back to Reports shows the figures at once.
+  const paymentsKey = activeClinicId ? `reports-payments:${activeClinicId}:${dateRange.start}:${dateRange.end}` : null;
+  const [paymentBreakdown, setPaymentBreakdown] = useCachedState<{
     method: string;
     amount: number;
     count: number;
-  }[]>([]);
+  }[]>(paymentsKey ? `${paymentsKey}:breakdown` : null, []);
 
-  const [paymentsInRange, setPaymentsInRange] = useState<{
+  const [paymentsInRange, setPaymentsInRange, paymentsCached] = useCachedState<{
     invoice_id: string;
     amount: number;
     payment_method: string;
     payment_date: string;
-  }[]>([]);
+  }[]>(paymentsKey, []);
 
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
+  // The range whose figures are on screen: a new range shows "Loading" rather than the old range's numbers.
+  const shownPaymentsKeyRef = useRef<string | null>(paymentsCached ? paymentsKey : null);
 
   const paymentsStats = useMemo(() => {
     const totalRevenue = paymentsInRange.reduce((sum, p) => sum + p.amount, 0);
@@ -193,7 +198,7 @@ export default function Reports() {
   useEffect(() => {
     const fetchPaymentBreakdown = async () => {
       try {
-        setIsLoadingPayments(true);
+        if (shownPaymentsKeyRef.current !== paymentsKey) setIsLoadingPayments(true);
 
         if (!activeClinicId || !dateRange.start || !dateRange.end) {
           setPaymentsInRange([]);
@@ -230,6 +235,7 @@ export default function Reports() {
 
         const breakdown = Array.from(map.values()).sort((a, b) => b.amount - a.amount);
         setPaymentBreakdown(breakdown);
+        shownPaymentsKeyRef.current = paymentsKey;
       } catch (error) {
         logger.error('Error fetching payment breakdown:', error);
       } finally {
@@ -238,6 +244,8 @@ export default function Reports() {
     };
 
     fetchPaymentBreakdown();
+    // paymentsKey is built from these three.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeClinicId, dateRange.end, dateRange.start]);
 
   // Outstanding Report Data - excluding void invoices and archived patients

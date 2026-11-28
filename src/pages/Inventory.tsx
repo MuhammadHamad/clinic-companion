@@ -83,6 +83,7 @@ import { cn } from '@/lib/utils';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTenant } from '@/contexts/TenantContext';
 import { format } from 'date-fns';
+import { inventoryItemSchema } from '@/lib/validation';
 
 const statusColors: Record<InventoryStatus, string> = {
   in_stock: 'bg-success/10 text-success border-success/20',
@@ -144,6 +145,14 @@ export default function Inventory() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLockRef = useRef(false);
+  // Problems with the item form, shown under each field.
+  type ItemField = 'name' | 'category' | 'quantity' | 'threshold' | 'cost' | 'supplier' | 'contact';
+  const [itemErrors, setItemErrors] = useState<Partial<Record<ItemField, string>>>({});
+  const clearItemError = (field: ItemField) => setItemErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  // Problems with the stock movement form, and a guard so a double click cannot record it twice.
+  const [movementErrors, setMovementErrors] = useState<{ type?: string; quantity?: string; cost?: string; notes?: string }>({});
+  const [isSavingMovement, setIsSavingMovement] = useState(false);
+  const movementLockRef = useRef(false);
 
   const [duplicateItemWarningKey, setDuplicateItemWarningKey] = useState<string | null>(null);
 
@@ -1031,6 +1040,7 @@ export default function Inventory() {
       expiry_date: '',
     });
     setDuplicateItemWarningKey(null);
+    setItemErrors({});
     setIsFormOpen(true);
   };
 
@@ -1049,6 +1059,7 @@ export default function Inventory() {
       expiry_date: item.expiry_date || '',
     });
     setDuplicateItemWarningKey(null);
+    setItemErrors({});
     setIsFormOpen(true);
   };
 
@@ -1060,6 +1071,7 @@ export default function Inventory() {
       unit_cost: item.unit_cost || 0,
       notes: '',
     });
+    setMovementErrors({});
     setIsMovementOpen(true);
   };
 
@@ -1109,12 +1121,26 @@ export default function Inventory() {
       return;
     }
     
-    if (!formData.item_name || !formData.category_id) {
-      toast({
-        title: 'Validation Error',
-        description: 'Please fill in all required fields',
-        variant: 'destructive',
-      });
+    const errors: Partial<Record<ItemField, string>> = {};
+    const name = formData.item_name.trim();
+    if (!name) errors.name = 'Enter the item name.';
+    else {
+      const nameCheck = inventoryItemSchema.shape.item_name.safeParse(name);
+      if (!nameCheck.success) errors.name = nameCheck.error.issues[0]?.message || 'Check the item name.';
+    }
+    if (!formData.category_id) errors.category = 'Choose a category.';
+    const countProblem = (n: number) =>
+      !Number.isFinite(n) ? 'Enter a number.' : n < 0 ? 'This cannot be below zero.' : n > 999_999 ? 'That number is too large. Check it.' : undefined;
+    errors.quantity = countProblem(Number(formData.current_quantity));
+    errors.threshold = countProblem(Number(formData.minimum_threshold));
+    const cost = Number(formData.unit_cost || 0);
+    errors.cost = !Number.isFinite(cost) ? 'Enter a number.' : cost < 0 ? 'The cost cannot be below zero.' : cost > 9_999_999 ? 'That cost is too large. Check it.' : undefined;
+    if (formData.supplier_name.trim().length > 100) errors.supplier = 'Keep the supplier name under 100 characters.';
+    if (formData.supplier_contact.trim().length > 30) errors.contact = 'Keep the contact under 30 characters.';
+    const firstProblem = (['name', 'category', 'quantity', 'threshold', 'cost', 'supplier', 'contact'] as const).find((k) => errors[k]);
+    setItemErrors(errors);
+    if (firstProblem) {
+      window.setTimeout(() => document.getElementById(`item-${firstProblem}`)?.focus(), 0);
       submitLockRef.current = false;
       return;
     }
@@ -1309,20 +1335,39 @@ export default function Inventory() {
 
   const handleMovement = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!movementData.movement_type || movementData.quantity <= 0 || !selectedItem) {
-      toast({
-        title: 'Validation Error',
-        description: 'Please enter a valid quantity and movement type',
-        variant: 'destructive',
-      });
+    if (movementLockRef.current || !selectedItem) return;
+
+    const errors: typeof movementErrors = {};
+    const qty = Number(movementData.quantity);
+    if (!movementData.movement_type) errors.type = 'Choose what happened: stock in, stock out or a count.';
+    if (!Number.isFinite(qty)) errors.quantity = 'Enter a number.';
+    else if (movementData.movement_type === 'adjustment' ? qty < 0 : qty <= 0)
+      errors.quantity = movementData.movement_type === 'adjustment' ? 'The new quantity cannot be below zero.' : 'Enter a quantity above zero.';
+    else if (qty > 999_999) errors.quantity = 'That number is too large. Check it.';
+    else if (movementData.movement_type === 'stock_out' && qty > Number(selectedItem.current_quantity || 0))
+      errors.quantity = `Only ${selectedItem.current_quantity}${selectedItem.unit_of_measure ? ` ${selectedItem.unit_of_measure}` : ''} in stock. Count it again, or record an adjustment.`;
+    const cost = Number(movementData.unit_cost || 0);
+    if (movementData.movement_type === 'stock_in' && (!Number.isFinite(cost) || cost < 0)) errors.cost = 'The cost cannot be below zero.';
+    if (String(movementData.notes || '').length > 200) errors.notes = 'Keep the note under 200 characters.';
+    setMovementErrors(errors);
+    const firstProblem = (['type', 'quantity', 'cost', 'notes'] as const).find((k) => errors[k]);
+    if (firstProblem) {
+      window.setTimeout(() => document.getElementById(`movement-${firstProblem}`)?.focus(), 0);
       return;
     }
 
-    const result = await recordMovement(selectedItem.id, {
-      ...movementData,
-      movement_type: movementData.movement_type as MovementType,
-    });
+    movementLockRef.current = true;
+    setIsSavingMovement(true);
+    let result: Awaited<ReturnType<typeof recordMovement>>;
+    try {
+      result = await recordMovement(selectedItem.id, {
+        ...movementData,
+        movement_type: movementData.movement_type as MovementType,
+      });
+    } finally {
+      movementLockRef.current = false;
+      setIsSavingMovement(false);
+    }
 
     if (result.success) {
       setIsMovementOpen(false);
@@ -1632,19 +1677,30 @@ export default function Inventory() {
             </DialogDescription>
           </DialogHeader>
           
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="col-span-2">
-                <label className="form-label">Item Name *</label>
+                <label htmlFor="item-name" className="form-label">Item Name *</label>
                 <Input
+                  id="item-name"
+                  aria-invalid={!!itemErrors.name}
+                  aria-describedby={itemErrors.name ? 'item-name-error' : undefined}
+                  className={itemErrors.name ? 'border-destructive' : undefined}
                   value={formData.item_name}
-                  onChange={(e) => setFormData({...formData, item_name: e.target.value})}
-                  placeholder="Enter item name"
-                  required
+                  onChange={(e) => {
+                    setFormData({ ...formData, item_name: e.target.value });
+                    clearItemError('name');
+                  }}
+                  placeholder="e.g. Lidocaine 2% (1.8 ml)"
                 />
+                {itemErrors.name && (
+                  <p id="item-name-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {itemErrors.name}
+                  </p>
+                )}
               </div>
               <div>
-                <label className="form-label">Category *</label>
+                <label htmlFor="item-category" className="form-label">Category *</label>
                 <Select
                   value={formData.category_id}
                   onValueChange={(v) => {
@@ -1653,9 +1709,15 @@ export default function Inventory() {
                       return;
                     }
                     setFormData({ ...formData, category_id: v });
+                    clearItemError('category');
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger
+                    id="item-category"
+                    aria-invalid={!!itemErrors.category}
+                    aria-describedby={itemErrors.category ? 'item-category-error' : undefined}
+                    className={itemErrors.category ? 'border-destructive' : undefined}
+                  >
                     <SelectValue placeholder={categories.length === 0 ? "No categories available" : "Select category"} />
                   </SelectTrigger>
                   <SelectContent>
@@ -1689,6 +1751,11 @@ export default function Inventory() {
                     </SelectItem>
                   </SelectContent>
                 </Select>
+                {itemErrors.category && (
+                  <p id="item-category-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {itemErrors.category}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="form-label">Unit of Measure</label>
@@ -1723,52 +1790,113 @@ export default function Inventory() {
                 </Select>
               </div>
               <div>
-                <label className="form-label">Current Quantity *</label>
+                <label htmlFor="item-quantity" className="form-label">Current Quantity *</label>
                 <Input
+                  id="item-quantity"
+                  aria-invalid={!!itemErrors.quantity}
+                  aria-describedby={itemErrors.quantity ? 'item-quantity-error' : undefined}
+                  className={itemErrors.quantity ? 'border-destructive' : undefined}
                   type="number"
                   min="0"
+                  inputMode="decimal"
                   value={formData.current_quantity || ''}
-                  onChange={(e) => setFormData({...formData, current_quantity: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
+                  onChange={(e) => {
+                    setFormData({ ...formData, current_quantity: e.target.value === '' ? 0 : parseFloat(e.target.value) });
+                    clearItemError('quantity');
+                  }}
                   placeholder="0"
-                  required
                 />
+                {itemErrors.quantity && (
+                  <p id="item-quantity-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {itemErrors.quantity}
+                  </p>
+                )}
               </div>
               <div>
-                <label className="form-label">Min Threshold *</label>
+                <label htmlFor="item-threshold" className="form-label">Min Threshold *</label>
                 <Input
+                  id="item-threshold"
+                  aria-invalid={!!itemErrors.threshold}
+                  aria-describedby={itemErrors.threshold ? 'item-threshold-error' : undefined}
+                  className={itemErrors.threshold ? 'border-destructive' : undefined}
                   type="number"
                   min="0"
+                  inputMode="decimal"
                   value={formData.minimum_threshold || ''}
-                  onChange={(e) => setFormData({...formData, minimum_threshold: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
+                  onChange={(e) => {
+                    setFormData({ ...formData, minimum_threshold: e.target.value === '' ? 0 : parseFloat(e.target.value) });
+                    clearItemError('threshold');
+                  }}
                   placeholder="0"
-                  required
                 />
+                {itemErrors.threshold && (
+                  <p id="item-threshold-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {itemErrors.threshold}
+                  </p>
+                )}
               </div>
               <div>
-                <label className="form-label">Unit Cost (Rs.)</label>
+                <label htmlFor="item-cost" className="form-label">Unit Cost (Rs.)</label>
                 <Input
+                  id="item-cost"
+                  aria-invalid={!!itemErrors.cost}
+                  aria-describedby={itemErrors.cost ? 'item-cost-error' : undefined}
+                  className={itemErrors.cost ? 'border-destructive' : undefined}
                   type="number"
                   min="0"
+                  inputMode="decimal"
                   value={formData.unit_cost || ''}
-                  onChange={(e) => setFormData({...formData, unit_cost: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
+                  onChange={(e) => {
+                    setFormData({ ...formData, unit_cost: e.target.value === '' ? 0 : parseFloat(e.target.value) });
+                    clearItemError('cost');
+                  }}
                   placeholder="0"
                 />
+                {itemErrors.cost && (
+                  <p id="item-cost-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {itemErrors.cost}
+                  </p>
+                )}
               </div>
               <div>
-                <label className="form-label">Supplier Name</label>
+                <label htmlFor="item-supplier" className="form-label">Supplier Name</label>
                 <Input
+                  id="item-supplier"
+                  aria-invalid={!!itemErrors.supplier}
+                  aria-describedby={itemErrors.supplier ? 'item-supplier-error' : undefined}
+                  className={itemErrors.supplier ? 'border-destructive' : undefined}
                   value={formData.supplier_name}
-                  onChange={(e) => setFormData({...formData, supplier_name: e.target.value})}
+                  onChange={(e) => {
+                    setFormData({ ...formData, supplier_name: e.target.value });
+                    clearItemError('supplier');
+                  }}
                   placeholder="Supplier name"
                 />
+                {itemErrors.supplier && (
+                  <p id="item-supplier-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {itemErrors.supplier}
+                  </p>
+                )}
               </div>
               <div>
-                <label className="form-label">Supplier Contact</label>
+                <label htmlFor="item-contact" className="form-label">Supplier Contact</label>
                 <Input
+                  id="item-contact"
+                  aria-invalid={!!itemErrors.contact}
+                  aria-describedby={itemErrors.contact ? 'item-contact-error' : undefined}
+                  className={itemErrors.contact ? 'border-destructive' : undefined}
                   value={formData.supplier_contact}
-                  onChange={(e) => setFormData({...formData, supplier_contact: e.target.value})}
+                  onChange={(e) => {
+                    setFormData({ ...formData, supplier_contact: e.target.value });
+                    clearItemError('contact');
+                  }}
                   placeholder="Phone number"
                 />
+                {itemErrors.contact && (
+                  <p id="item-contact-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {itemErrors.contact}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="form-label">Expiry Date</label>
@@ -1802,11 +1930,22 @@ export default function Inventory() {
             </DialogDescription>
           </DialogHeader>
           
-          <form onSubmit={handleMovement} className="space-y-4">
+          <form onSubmit={handleMovement} noValidate className="space-y-4">
             <div>
-              <label className="form-label">Movement Type *</label>
-              <Select value={movementData.movement_type} onValueChange={(v) => setMovementData({...movementData, movement_type: v as MovementType})}>
-                <SelectTrigger>
+              <label htmlFor="movement-type" className="form-label">Movement Type *</label>
+              <Select
+                value={movementData.movement_type}
+                onValueChange={(v) => {
+                  setMovementData({ ...movementData, movement_type: v as MovementType });
+                  setMovementErrors((p) => ({ ...p, type: undefined, quantity: undefined }));
+                }}
+              >
+                <SelectTrigger
+                  id="movement-type"
+                  aria-invalid={!!movementErrors.type}
+                  aria-describedby={movementErrors.type ? 'movement-type-error' : undefined}
+                  className={movementErrors.type ? 'border-destructive' : undefined}
+                >
                   <SelectValue placeholder="Select type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1830,32 +1969,62 @@ export default function Inventory() {
                   </SelectItem>
                 </SelectContent>
               </Select>
+              {movementErrors.type && (
+                <p id="movement-type-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                  {movementErrors.type}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="form-label">
+              <label htmlFor="movement-quantity" className="form-label">
                 {movementData.movement_type === 'adjustment' ? 'New Quantity *' : 'Quantity *'}
               </label>
               <Input
+                id="movement-quantity"
                 type="number"
                 min="0"
+                inputMode="decimal"
+                aria-invalid={!!movementErrors.quantity}
+                aria-describedby={movementErrors.quantity ? 'movement-quantity-error' : undefined}
+                className={movementErrors.quantity ? 'border-destructive' : undefined}
                 value={movementData.quantity || ''}
-                onChange={(e) => setMovementData({...movementData, quantity: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
+                onChange={(e) => {
+                  setMovementData({ ...movementData, quantity: e.target.value === '' ? 0 : parseFloat(e.target.value) });
+                  setMovementErrors((p) => ({ ...p, quantity: undefined }));
+                }}
                 placeholder="0"
-                required
               />
+              {movementErrors.quantity && (
+                <p id="movement-quantity-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                  {movementErrors.quantity}
+                </p>
+              )}
             </div>
 
             {movementData.movement_type === 'stock_in' && (
               <div>
-                <label className="form-label">Unit Cost (Rs.)</label>
+                <label htmlFor="movement-cost" className="form-label">Unit Cost (Rs.)</label>
                 <Input
+                  id="movement-cost"
                   type="number"
                   min="0"
+                  inputMode="decimal"
+                  aria-invalid={!!movementErrors.cost}
+                  aria-describedby={movementErrors.cost ? 'movement-cost-error' : undefined}
+                  className={movementErrors.cost ? 'border-destructive' : undefined}
                   value={movementData.unit_cost || ''}
-                  onChange={(e) => setMovementData({...movementData, unit_cost: e.target.value === '' ? 0 : parseFloat(e.target.value)})}
+                  onChange={(e) => {
+                    setMovementData({ ...movementData, unit_cost: e.target.value === '' ? 0 : parseFloat(e.target.value) });
+                    setMovementErrors((p) => ({ ...p, cost: undefined }));
+                  }}
                   placeholder="0"
                 />
+                {movementErrors.cost && (
+                  <p id="movement-cost-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                    {movementErrors.cost}
+                  </p>
+                )}
               </div>
             )}
 
@@ -1881,20 +2050,33 @@ export default function Inventory() {
             )}
 
             <div>
-              <label className="form-label">Notes</label>
+              <label htmlFor="movement-notes" className="form-label">Notes</label>
               <Textarea
+                id="movement-notes"
+                aria-invalid={!!movementErrors.notes}
+                aria-describedby={movementErrors.notes ? 'movement-notes-error' : undefined}
                 value={movementData.notes}
-                onChange={(e) => setMovementData({...movementData, notes: e.target.value})}
+                onChange={(e) => {
+                  setMovementData({ ...movementData, notes: e.target.value });
+                  setMovementErrors((p) => ({ ...p, notes: undefined }));
+                }}
                 placeholder="Reason for movement"
                 rows={2}
               />
+              {movementErrors.notes && (
+                <p id="movement-notes-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                  {movementErrors.notes}
+                </p>
+              )}
             </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsMovementOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit">Update Stock</Button>
+              <Button type="submit" disabled={isSavingMovement}>
+                {isSavingMovement ? 'Saving…' : 'Update Stock'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

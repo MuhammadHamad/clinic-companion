@@ -1,231 +1,102 @@
 import { useState } from 'react';
+import { KeyRound, Mail, Shield } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { Shield, Database, Bell, Mail, Lock } from 'lucide-react';
+import { formatDay } from '@/lib/format';
 
+const cardClass = 'rounded-xl border border-border bg-card';
+
+/**
+ * The platform admin's own account. Only things that really work are shown here; the earlier switches and
+ * buttons (notifications, export, maintenance mode) did nothing, so they were removed rather than left to mislead.
+ */
 export default function SaasSettings() {
   const { toast } = useToast();
   const { user } = useAuth();
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const [emailNotifications, setEmailNotifications] = useState(true);
-  const [newClinicAlerts, setNewClinicAlerts] = useState(true);
-  const [systemAlerts, setSystemAlerts] = useState(true);
-
-  const handleSaveNotifications = async () => {
-    setIsSaving(true);
-    
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    
-    toast({
-      title: 'Settings saved',
-      description: 'Notification preferences have been updated',
-    });
-    
-    setIsSaving(false);
+  const sendPasswordLink = async () => {
+    if (!user?.email || isSending) return;
+    setIsSending(true);
+    try {
+      const appUrl = String(import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/+$/, '');
+      const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: `${appUrl}/reset-password` });
+      if (error) throw error;
+      setSentTo(user.email);
+    } catch (err) {
+      toast({
+        title: 'Could not send the link',
+        description: err instanceof Error ? err.message : 'Check your connection and try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSending(false);
+    }
   };
 
-  const handleExportData = async () => {
-    toast({
-      title: 'Export started',
-      description: 'Platform data export will be sent to your email',
-    });
-  };
+  const name = `${user?.user_metadata?.first_name || ''} ${user?.user_metadata?.last_name || ''}`.trim();
 
   return (
     <div className="min-h-screen">
-      <Header title="Settings" subtitle="Manage platform configuration and preferences" />
+      <Header title="Settings" subtitle="Your platform admin account" />
 
-      <div className="p-6 space-y-6 animate-fade-in max-w-4xl">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-primary" />
-              <CardTitle className="text-base">Account Information</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+      <div className="max-w-3xl space-y-4 p-4 sm:p-6">
+        <section className={cardClass} aria-labelledby="account-title">
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3 sm:px-5">
+            <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 id="account-title" className="font-display text-base font-semibold text-foreground">
+              Account
+            </h2>
+          </div>
+          <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5">
+            {name && (
               <div>
-                <Label className="text-sm text-muted-foreground">Email</Label>
-                <p className="text-sm font-medium mt-1">{user?.email || '—'}</p>
+                <dt className="text-sm text-muted-foreground">Name</dt>
+                <dd className="mt-0.5 text-sm font-medium text-foreground">{name}</dd>
               </div>
-              <div>
-                <Label className="text-sm text-muted-foreground">Role</Label>
-                <p className="text-sm font-medium mt-1 capitalize">Super Admin</p>
-              </div>
-              <div>
-                <Label className="text-sm text-muted-foreground">User ID</Label>
-                <p className="font-mono text-xs mt-1 text-muted-foreground">{user?.id || '—'}</p>
-              </div>
-              <div>
-                <Label className="text-sm text-muted-foreground">Account Created</Label>
-                <p className="text-sm font-medium mt-1">
-                  {user?.created_at ? new Date(user.created_at).toLocaleDateString() : '—'}
-                </p>
-              </div>
+            )}
+            <div>
+              <dt className="text-sm text-muted-foreground">Email</dt>
+              <dd className="mt-0.5 break-all text-sm font-medium text-foreground">{user?.email || '—'}</dd>
             </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Bell className="h-5 w-5 text-primary" />
-              <CardTitle className="text-base">Notifications</CardTitle>
+            <div>
+              <dt className="text-sm text-muted-foreground">Role</dt>
+              <dd className="mt-0.5 text-sm font-medium text-foreground">Platform admin: sees and approves every clinic</dd>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label htmlFor="email-notifications">Email Notifications</Label>
-                <p className="text-sm text-muted-foreground">
-                  Receive email updates about platform activity
-                </p>
-              </div>
-              <Switch
-                id="email-notifications"
-                checked={emailNotifications}
-                onCheckedChange={setEmailNotifications}
-              />
+            <div>
+              <dt className="text-sm text-muted-foreground">Account created</dt>
+              <dd className="mt-0.5 text-sm font-medium text-foreground">{user?.created_at ? formatDay(user.created_at, { year: true }) : '—'}</dd>
             </div>
+          </dl>
+        </section>
 
-            <Separator />
-
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label htmlFor="new-clinic-alerts">New Clinic Requests</Label>
-                <p className="text-sm text-muted-foreground">
-                  Get notified when new clinics request approval
-                </p>
-              </div>
-              <Switch
-                id="new-clinic-alerts"
-                checked={newClinicAlerts}
-                onCheckedChange={setNewClinicAlerts}
-              />
-            </div>
-
-            <Separator />
-
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label htmlFor="system-alerts">System Alerts</Label>
-                <p className="text-sm text-muted-foreground">
-                  Receive alerts about system issues and updates
-                </p>
-              </div>
-              <Switch
-                id="system-alerts"
-                checked={systemAlerts}
-                onCheckedChange={setSystemAlerts}
-              />
-            </div>
-
-            <div className="pt-4">
-              <Button onClick={handleSaveNotifications} disabled={isSaving}>
-                {isSaving ? 'Saving...' : 'Save Notification Settings'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Database className="h-5 w-5 text-primary" />
-              <CardTitle className="text-base">Data Management</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Platform Data Export</Label>
-              <p className="text-sm text-muted-foreground">
-                Export all platform data including clinics, users, and activity logs
+        <section className={cardClass} aria-labelledby="password-title">
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3 sm:px-5">
+            <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 id="password-title" className="font-display text-base font-semibold text-foreground">
+              Password
+            </h2>
+          </div>
+          <div className="space-y-3 px-4 py-4 sm:px-5">
+            {sentTo ? (
+              <p role="status" className="flex items-start gap-2 rounded-lg bg-success/10 px-3 py-2 text-sm text-foreground">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                <span>
+                  A link to set a new password is on its way to <span className="font-medium">{sentTo}</span>. Check the spam folder if it has not arrived in a few minutes.
+                </span>
               </p>
-              <Button variant="outline" onClick={handleExportData}>
-                Export Data
-              </Button>
-            </div>
-
-            <Separator />
-
-            <div className="space-y-2">
-              <Label>Database Statistics</Label>
-              <div className="grid grid-cols-3 gap-4 mt-2">
-                <div className="p-3 rounded-lg bg-muted/50">
-                  <p className="text-xs text-muted-foreground">Total Clinics</p>
-                  <p className="text-lg font-semibold mt-1">—</p>
-                </div>
-                <div className="p-3 rounded-lg bg-muted/50">
-                  <p className="text-xs text-muted-foreground">Total Users</p>
-                  <p className="text-lg font-semibold mt-1">—</p>
-                </div>
-                <div className="p-3 rounded-lg bg-muted/50">
-                  <p className="text-xs text-muted-foreground">Storage Used</p>
-                  <p className="text-lg font-semibold mt-1">—</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Lock className="h-5 w-5 text-primary" />
-              <CardTitle className="text-base">Security</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Change Password</Label>
-              <p className="text-sm text-muted-foreground">
-                Update your account password for enhanced security
-              </p>
-              <Button variant="outline">
-                Change Password
-              </Button>
-            </div>
-
-            <Separator />
-
-            <div className="space-y-2">
-              <Label>Two-Factor Authentication</Label>
-              <p className="text-sm text-muted-foreground">
-                Add an extra layer of security to your account
-              </p>
-              <Button variant="outline" disabled>
-                Enable 2FA (Coming Soon)
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-warning/30 bg-warning/5">
-          <CardHeader>
-            <CardTitle className="text-base text-warning">Danger Zone</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Platform Maintenance Mode</Label>
-              <p className="text-sm text-muted-foreground">
-                Temporarily disable all clinic access for maintenance
-              </p>
-              <Button variant="outline" disabled>
-                Enable Maintenance Mode (Coming Soon)
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+            ) : (
+              <p className="text-sm text-muted-foreground">To change your password, we email you a link that opens a page where you set a new one.</p>
+            )}
+            <Button variant="outline" onClick={sendPasswordLink} disabled={isSending || !user?.email}>
+              {isSending ? 'Sending…' : sentTo ? 'Send the link again' : 'Email me a link'}
+            </Button>
+          </div>
+        </section>
       </div>
     </div>
   );
