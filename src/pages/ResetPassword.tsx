@@ -63,11 +63,6 @@ export default function ResetPassword() {
         if (code) {
           const { error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) {
-            toast({
-              title: 'Invalid or expired link',
-              description: error.message,
-              variant: 'destructive',
-            });
             setIsValidSession(false);
             setIsCheckingSession(false);
             return;
@@ -81,19 +76,9 @@ export default function ResetPassword() {
         if (session) {
           setIsValidSession(true);
         } else {
-          toast({
-            title: 'Invalid or expired link',
-            description: 'Please request a new password reset link.',
-            variant: 'destructive',
-          });
           setIsValidSession(false);
         }
       } catch {
-        toast({
-          title: 'Invalid or expired link',
-          description: 'Please request a new password reset link.',
-          variant: 'destructive',
-        });
         setIsValidSession(false);
       } finally {
         setIsCheckingSession(false);
@@ -129,7 +114,11 @@ export default function ResetPassword() {
     }
 
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      // Move to the first field with a problem, once it has been marked.
+      window.setTimeout(() => document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus(), 0);
+      return;
+    }
 
     setIsLoading(true);
     

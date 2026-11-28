@@ -108,7 +108,7 @@ const UNIT_EXAMPLES: Array<{ value: string; label: string }> = [
 ];
 
 export default function Inventory() {
-  const { activeClinicId } = useTenant();
+  const { activeClinicId, activeClinic } = useTenant();
   const {
     items,
     categories,
@@ -644,18 +644,29 @@ export default function Inventory() {
     const colorOut = rgb(0.85, 0.1, 0.25);
     const colorAdj = rgb(0.75, 0.45, 0.05);
 
+    // Helvetica, a built-in PDF font, only has Western European letters. Any other character (an Urdu name,
+    // an emoji) would stop the whole export, so it is shown as '?' instead.
+    const WIN_ANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+    const pdfSafe = (text: string) =>
+      Array.from(String(text ?? ''))
+        .map((ch) => {
+          const c = ch.codePointAt(0) ?? 0;
+          return (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || WIN_ANSI_EXTRA.includes(ch) ? ch : '?';
+        })
+        .join('');
+
     const textWidth = (text: string, size: number, isBold = false) => {
       const f = isBold ? fontBold : font;
-      return f.widthOfTextAtSize(text, size);
+      return f.widthOfTextAtSize(pdfSafe(text), size);
     };
 
     const drawText = (text: string, x: number, size: number, isBold = false, color = colorText) => {
-      page.drawText(text, { x, y, size, font: isBold ? fontBold : font, color });
+      page.drawText(pdfSafe(text), { x, y, size, font: isBold ? fontBold : font, color });
     };
 
     const drawTextRight = (text: string, rightX: number, size: number, isBold = false, color = colorText) => {
       const w = textWidth(text, size, isBold);
-      page.drawText(text, { x: rightX - w, y, size, font: isBold ? fontBold : font, color });
+      page.drawText(pdfSafe(text), { x: rightX - w, y, size, font: isBold ? fontBold : font, color });
     };
 
     const nextLine = (lineHeight: number) => {
@@ -679,6 +690,10 @@ export default function Inventory() {
       nextLine(16);
     };
 
+    if (activeClinic?.name) {
+      drawText(activeClinic.name, marginX, 11, true, colorMuted);
+      nextLine(22);
+    }
     drawText('Supplier Ledger', marginX, 20, true, colorText);
     nextLine(16);
     page.drawLine({ start: { x: marginX, y: y - 2 }, end: { x: marginX + 160, y: y - 2 }, thickness: 2, color: colorAccent });
@@ -1605,7 +1620,7 @@ export default function Inventory() {
                       <div className="flex justify-end gap-1">
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button
+                            <Button aria-label={`Record stock in or out for ${item.item_name}`}
                               variant="ghost"
                               size="icon"
                               onClick={() => openMovementDialog(item)}
@@ -1619,7 +1634,7 @@ export default function Inventory() {
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button
+                            <Button aria-label={`Edit ${item.item_name}`}
                               variant="ghost"
                               size="icon"
                               onClick={() => openEditForm(item)}
@@ -1633,7 +1648,7 @@ export default function Inventory() {
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button
+                            <Button aria-label={`Delete ${item.item_name}`}
                               variant="ghost"
                               size="icon"
                               onClick={() => openDeleteDialog(item)}
@@ -1769,7 +1784,7 @@ export default function Inventory() {
                     setFormData({ ...formData, unit_of_measure: v });
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Unit of measure">
                     <SelectValue placeholder="Select unit (optional)" />
                   </SelectTrigger>
                   <SelectContent>
@@ -2190,7 +2205,7 @@ export default function Inventory() {
                 customUnits.map((u) => (
                   <div key={u} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
                     <div className="text-sm font-medium">{u}</div>
-                    <Button
+                    <Button aria-label={`Remove the unit ${u}`}
                       type="button"
                       variant="ghost"
                       size="icon"
@@ -2278,7 +2293,7 @@ export default function Inventory() {
                   onValueChange={(v) => setSupplierLedgerKey(v)}
                   disabled={suppliers.length === 0}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Supplier">
                     <SelectValue placeholder={suppliers.length === 0 ? 'No suppliers found' : 'Select supplier'} />
                   </SelectTrigger>
                   <SelectContent>
@@ -2523,7 +2538,7 @@ export default function Inventory() {
                     <div>
                       <label className="form-label">Date Range</label>
                       <Select value={supplierLedgerMovementRange} onValueChange={(v) => setSupplierLedgerMovementRange(v as any)}>
-                        <SelectTrigger>
+                        <SelectTrigger aria-label="Date range">
                           <SelectValue placeholder="Select range" />
                         </SelectTrigger>
                         <SelectContent>

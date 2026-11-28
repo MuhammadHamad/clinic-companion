@@ -128,7 +128,11 @@ export default function Login() {
     if (!email.trim()) nextErrors.email = 'Enter your email address.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) nextErrors.email = 'Check the email address, like name@example.com.';
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      // Move to the first field with a problem, once it has been marked.
+      window.setTimeout(() => document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus(), 0);
+      return;
+    }
     if (isCaptchaMissing()) return;
 
     setIsLoading(true);
@@ -208,7 +212,11 @@ export default function Login() {
     }
 
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      // Move to the first field with a problem, once it has been marked.
+      window.setTimeout(() => document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus(), 0);
+      return;
+    }
     if (isCaptchaMissing()) return;
 
     setIsLoading(true);

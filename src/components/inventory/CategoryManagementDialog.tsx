@@ -99,7 +99,7 @@ export function CategoryManagementDialog({
                     <div className="flex gap-1">
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button
+                          <Button aria-label={`Edit ${cat.name}`}
                             variant="ghost"
                             size="icon"
                             onClick={() => onEditCategory(cat)}
@@ -114,7 +114,7 @@ export function CategoryManagementDialog({
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button
+                          <Button aria-label={`Delete ${cat.name}`}
                             variant="ghost"
                             size="icon"
                             onClick={() => onDeleteCategory(cat)}

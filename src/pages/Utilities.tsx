@@ -594,10 +594,10 @@ export default function Utilities() {
                             <TableCell className="text-right">Rs. {expense.amount.toLocaleString()}</TableCell>
                             <TableCell>
                               <div className="flex items-center gap-2">
-                                <Button variant="ghost" size="icon" onClick={() => openEditExpense(expense)}>
+                                <Button aria-label={`Edit expense: ${expense.description}`} variant="ghost" size="icon" onClick={() => openEditExpense(expense)}>
                                   <Pencil className="h-4 w-4" />
                                 </Button>
-                                <Button variant="ghost" size="icon" onClick={() => setDeleteExpenseId(expense.id)}>
+                                <Button aria-label={`Delete expense: ${expense.description}`} variant="ghost" size="icon" onClick={() => setDeleteExpenseId(expense.id)}>
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
                               </div>
@@ -766,10 +766,10 @@ export default function Utilities() {
                               <TableCell className="text-right whitespace-nowrap">Rs. {Number(e.amount).toLocaleString()}</TableCell>
                               <TableCell className="text-right">
                                 <div className="flex items-center justify-end gap-2">
-                                  <Button variant="outline" size="icon" onClick={() => openEditExpense(e)}>
+                                  <Button aria-label={`Edit expense: ${e.description}`} variant="outline" size="icon" onClick={() => openEditExpense(e)}>
                                     <Pencil className="h-4 w-4" />
                                   </Button>
-                                  <Button variant="destructive" size="icon" onClick={() => setDeleteExpenseId(e.id)}>
+                                  <Button aria-label={`Delete expense: ${e.description}`} variant="destructive" size="icon" onClick={() => setDeleteExpenseId(e.id)}>
                                     <Trash2 className="h-4 w-4" />
                                   </Button>
                                 </div>
@@ -844,12 +844,12 @@ export default function Utilities() {
                 )}
               </div>
               <div className="sm:col-span-2">
-                <Label>Expense Type *</Label>
+                <Label>Expense type</Label>
                 <Select
                   value={expenseForm.expense_type}
                   onValueChange={(v) => setExpenseForm((p) => ({ ...p, expense_type: v as ExpenseType }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Expense type">
                     <SelectValue placeholder="Select type" />
                   </SelectTrigger>
                   <SelectContent>
@@ -952,7 +952,7 @@ export default function Utilities() {
 
                                   {editingCategoryId === c.id ? (
                                     <>
-                                      <Button
+                                      <Button aria-label="Save the new name"
                                         variant="ghost"
                                         size="icon"
                                         type="button"
@@ -968,7 +968,7 @@ export default function Utilities() {
                                       >
                                         <CheckCircle2 className="h-4 w-4" />
                                       </Button>
-                                      <Button
+                                      <Button aria-label="Cancel renaming"
                                         variant="ghost"
                                         size="icon"
                                         type="button"
@@ -1028,7 +1028,7 @@ export default function Utilities() {
                   value={expenseForm.payment_method}
                   onValueChange={(v) => setExpenseForm((p) => ({ ...p, payment_method: v as PaymentMethod }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Payment method">
                     <SelectValue placeholder="Select" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1168,7 +1168,7 @@ export default function Utilities() {
                       setQuickAddForm((p) => ({ ...p, category_id: v, is_recurring: p.expense_type === 'recurring' }));
                     }}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Category">
                       <SelectValue placeholder="None" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1184,7 +1184,7 @@ export default function Utilities() {
                 <div>
                   <Label>Payment Method</Label>
                   <Select value={quickAddForm.payment_method} onValueChange={(v) => setQuickAddForm((p) => ({ ...p, payment_method: v as PaymentMethod }))}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Payment method">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1274,7 +1274,7 @@ export default function Utilities() {
               <div className="sm:col-span-2">
                 <Label>Category *</Label>
                 <Select value={templateForm.category_id} onValueChange={(v) => setTemplateForm((p) => ({ ...p, category_id: v }))}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Category">
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1290,7 +1290,7 @@ export default function Utilities() {
               <div>
                 <Label>Payment Method</Label>
                 <Select value={templateForm.payment_method} onValueChange={(v) => setTemplateForm((p) => ({ ...p, payment_method: v as PaymentMethod }))}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Payment method">
                     <SelectValue placeholder="Select" />
                   </SelectTrigger>
                   <SelectContent>

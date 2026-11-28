@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { useTenant } from '@/contexts/TenantContext';
 import type { Invoice, Patient, Payment } from '@/types';
 
 interface PatientStatementDialogProps {
@@ -34,6 +35,8 @@ export function PatientStatementDialog({ open, onOpenChange, patient, invoices, 
     };
   }, [open]);
 
+  const { activeClinic } = useTenant();
+
   const handlePrint = () => {
     document.body.classList.add('printing-statement');
     window.print();
@@ -43,6 +46,8 @@ export function PatientStatementDialog({ open, onOpenChange, patient, invoices, 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto pr-2 patient-statement-print !bg-white !text-slate-900 !border-0">
         <DialogHeader>
+          {/* Whose statement this is, on screen and on paper. */}
+          {activeClinic?.name && <p className="text-base font-bold text-slate-900">{activeClinic.name}</p>}
           <DialogTitle className="text-xl text-slate-900">Patient Statement</DialogTitle>
           <DialogDescription className="text-slate-600">
             {patient ? `Financial history for ${patient.first_name} ${patient.last_name}` : 'Patient financial history'}

@@ -326,7 +326,7 @@ export default function SaasClinicRequests() {
               className="w-[280px]"
             />
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
-              <SelectTrigger className="w-44">
+              <SelectTrigger aria-label="Filter by status" className="w-44">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>

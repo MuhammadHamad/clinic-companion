@@ -824,6 +824,11 @@ body.scroll-locked {
     display: none !important;
   }
 
+  /* Buttons (close, edit discount) mean nothing on paper. */
+  body.printing-invoice .invoice-print button {
+    display: none !important;
+  }
+
   body.printing-invoice .invoice-print {
     display: block !important;
     position: static !important;

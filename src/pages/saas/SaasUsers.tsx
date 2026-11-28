@@ -295,7 +295,7 @@ export default function SaasUsers() {
               className="w-64"
             />
             <Select value={roleFilter} onValueChange={setRoleFilter}>
-              <SelectTrigger className="w-44">
+              <SelectTrigger aria-label="Filter by role" className="w-44">
                 <SelectValue placeholder="Role" />
               </SelectTrigger>
               <SelectContent>
@@ -308,7 +308,7 @@ export default function SaasUsers() {
             </Select>
 
             <Select value={clinicFilter} onValueChange={setClinicFilter}>
-              <SelectTrigger className="w-56">
+              <SelectTrigger aria-label="Filter by clinic" className="w-56">
                 <SelectValue placeholder="Clinic" />
               </SelectTrigger>
               <SelectContent>
@@ -346,7 +346,7 @@ export default function SaasUsers() {
                   <div>
                     <Label>Role</Label>
                     <Select value={addForm.role} onValueChange={(v) => setAddForm({ ...addForm, role: v as AppRole })}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="Role">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -360,7 +360,7 @@ export default function SaasUsers() {
                   <div>
                     <Label>Clinic</Label>
                     <Select value={addForm.clinicId} onValueChange={(v) => setAddForm({ ...addForm, clinicId: v })}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="Clinic">
                         <SelectValue placeholder="Select clinic" />
                       </SelectTrigger>
                       <SelectContent>
@@ -445,7 +445,7 @@ export default function SaasUsers() {
                             value={u.role}
                             onValueChange={(v) => updateRole(u.user_id, v as AppRole)}
                           >
-                            <SelectTrigger className="inline-flex w-36">
+                            <SelectTrigger aria-label="Role" className="inline-flex w-36">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

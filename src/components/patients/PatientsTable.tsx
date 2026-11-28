@@ -122,7 +122,7 @@ export function PatientsTable({
                       <div className="flex justify-end gap-1">
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon" onClick={() => onView(patient)}>
+                            <Button aria-label={`Open ${patient.first_name} ${patient.last_name}`} variant="ghost" size="icon" onClick={() => onView(patient)}>
                               <Eye className="h-4 w-4" />
                             </Button>
                           </TooltipTrigger>
@@ -132,7 +132,7 @@ export function PatientsTable({
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button
+                            <Button aria-label={`Edit ${patient.first_name} ${patient.last_name}`}
                               variant="ghost"
                               size="icon"
                               onClick={() => onEdit(patient)}
@@ -148,7 +148,7 @@ export function PatientsTable({
                         {patient.status === 'archived' ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <Button variant="ghost" size="icon" onClick={() => onRestore(patient)}>
+                              <Button aria-label={`Restore ${patient.first_name} ${patient.last_name}`} variant="ghost" size="icon" onClick={() => onRestore(patient)}>
                                 <ArchiveRestore className="h-4 w-4 text-green-600" />
                               </Button>
                             </TooltipTrigger>
@@ -159,7 +159,7 @@ export function PatientsTable({
                         ) : (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <Button variant="ghost" size="icon" onClick={() => onArchive(patient)}>
+                              <Button aria-label={`Archive ${patient.first_name} ${patient.last_name}`} variant="ghost" size="icon" onClick={() => onArchive(patient)}>
                                 <Archive className="h-4 w-4 text-destructive" />
                               </Button>
                             </TooltipTrigger>

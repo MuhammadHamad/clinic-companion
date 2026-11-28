@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Invoice } from '@/types';
 import { cn } from '@/lib/utils';
+import { formatDay } from '@/lib/format';
+import { useTenant } from '@/contexts/TenantContext';
 import { CreditCard, Pencil, Printer, Save, X } from 'lucide-react';
 
 export function InvoiceViewDialog({
@@ -117,8 +119,15 @@ export function InvoiceViewDialog({
     }
   };
 
+  const { activeClinic } = useTenant();
+  const clinicName = activeClinic?.name || '';
+
   const content = (
     <>
+        {/* On paper only: whose invoice this is. */}
+        <div className="print-only hidden pb-4">
+          <p className="text-xl font-bold text-foreground">{clinicName}</p>
+        </div>
         <DialogHeader className="pb-6 border-b border-border">
           <DialogTitle className="text-2xl font-bold text-foreground">
             Invoice {localInvoice?.invoice_number}
@@ -133,10 +142,13 @@ export function InvoiceViewDialog({
                 <p className="text-lg font-medium text-foreground">
                   {localInvoice.patient?.first_name} {localInvoice.patient?.last_name}
                 </p>
+                {localInvoice.patient?.patient_number && (
+                  <p className="text-sm text-muted-foreground">{localInvoice.patient.patient_number}</p>
+                )}
               </div>
               <div className="text-right space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Date</p>
-                <p className="text-lg font-medium text-foreground">{localInvoice.invoice_date}</p>
+                <p className="text-lg font-medium text-foreground">{formatDay(localInvoice.invoice_date, { year: true })}</p>
               </div>
             </div>
 
@@ -193,7 +205,7 @@ export function InvoiceViewDialog({
                         disabled={isSavingDiscount}
                         ref={discountInputRef}
                       />
-                      <Button
+                      <Button aria-label="Save discount"
                         type="button"
                         variant="outline"
                         size="icon"
@@ -214,7 +226,7 @@ export function InvoiceViewDialog({
                         {localInvoice.discount_amount > 0 ? `-Rs. ${localInvoice.discount_amount.toLocaleString()}` : 'Rs. 0'}
                       </span>
                       {onUpdateDiscount && canEditDiscount && (
-                        <Button
+                        <Button aria-label="Change discount"
                           type="button"
                           variant="outline"
                           size="icon"

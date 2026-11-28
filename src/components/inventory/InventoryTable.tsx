@@ -99,7 +99,7 @@ export function InventoryTable({
                     <div className="flex justify-end gap-1">
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button variant="ghost" size="icon" onClick={() => onEdit(item)}>
+                          <Button aria-label={`Edit ${item.item_name}`} variant="ghost" size="icon" onClick={() => onEdit(item)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
                         </TooltipTrigger>
@@ -109,7 +109,7 @@ export function InventoryTable({
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button
+                          <Button aria-label={`Stock in for ${item.item_name}`}
                             variant="ghost"
                             size="icon"
                             className="text-success hover:text-success"
@@ -124,7 +124,7 @@ export function InventoryTable({
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button
+                          <Button aria-label={`Stock out for ${item.item_name}`}
                             variant="ghost"
                             size="icon"
                             className="text-warning hover:text-warning"
@@ -139,7 +139,7 @@ export function InventoryTable({
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button
+                          <Button aria-label={`Delete ${item.item_name}`}
                             variant="ghost"
                             size="icon"
                             className="text-destructive hover:text-destructive"
