@@ -39,10 +39,15 @@ type Line = {
   key: number;
   serviceId: string;
   description: string;
+  tooth: string;
   quantity: string;
   price: string;
 };
-type LineError = { service?: string; quantity?: string; price?: string };
+type LineError = { service?: string; tooth?: string; quantity?: string; price?: string };
+
+/** Tooth numbers as dentists write them: FDI ("36", "36, 37", "11-13") or Palmer ("UR6"). Optional. */
+const TOOTH_PATTERN = /^[A-Za-z0-9 ,/-]+$/;
+const TOOTH_LIMIT = 30;
 
 const NOTES_LIMIT = 500;
 const MAX_LINES = 50;
@@ -56,6 +61,7 @@ export function NewInvoiceSheet({ open, onOpenChange, patient, createInvoice, on
     key: nextKey.current++,
     serviceId: '',
     description: '',
+    tooth: '',
     quantity: '1',
     price: '',
   });
@@ -122,6 +128,8 @@ export function NewInvoiceSheet({ open, onOpenChange, patient, createInvoice, on
       const qty = line.quantity.trim();
       const price = parseAmount(line.price);
       if (!line.description) err.service = 'Choose a service.';
+      const tooth = line.tooth.trim();
+      if (tooth && (tooth.length > TOOTH_LIMIT || !TOOTH_PATTERN.test(tooth))) err.tooth = 'Use tooth numbers like 36, or 36, 37, or UR6.';
       if (!/^\d+$/.test(qty) || Number(qty) < 1 || Number(qty) > 9999) err.quantity = 'Enter a whole number from 1 to 9,999.';
       if (line.price.trim() === '') err.price = 'Enter a price.';
       else if (price === null || price > 999999) err.price = 'Enter the price as a number up to 999,999.';
@@ -146,6 +154,7 @@ export function NewInvoiceSheet({ open, onOpenChange, patient, createInvoice, on
       const unit_price = parseAmount(line.price) ?? 0;
       return {
         description: line.description,
+        tooth_number: line.tooth.trim() || null,
         quantity,
         unit_price,
         total: quantity * unit_price,
@@ -253,6 +262,20 @@ export function NewInvoiceSheet({ open, onOpenChange, patient, createInvoice, on
                       )}
                     </div>
                     <div className="flex flex-wrap items-end gap-3">
+                      <div className="w-24 space-y-1.5">
+                        <Label htmlFor={`${ids}-tooth-${line.key}`}>Tooth</Label>
+                        <Input
+                          id={`${ids}-tooth-${line.key}`}
+                          autoComplete="off"
+                          placeholder="e.g. 36"
+                          maxLength={TOOTH_LIMIT}
+                          value={line.tooth}
+                          onChange={(e) => updateLine(line.key, { tooth: e.target.value })}
+                          aria-invalid={!!err.tooth}
+                          aria-describedby={err.tooth ? `${ids}-line-error-${line.key}` : undefined}
+                          className={err.tooth ? 'border-destructive' : undefined}
+                        />
+                      </div>
                       <div className="w-20 space-y-1.5">
                         <Label htmlFor={`${ids}-qty-${line.key}`}>Qty</Label>
                         <Input
@@ -291,9 +314,9 @@ export function NewInvoiceSheet({ open, onOpenChange, patient, createInvoice, on
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </div>
-                    {(err.quantity || err.price) && (
+                    {(err.tooth || err.quantity || err.price) && (
                       <p id={`${ids}-line-error-${line.key}`} role="alert" className="text-sm font-medium text-destructive">
-                        {[err.quantity && `Qty: ${err.quantity}`, err.price && `Price: ${err.price}`].filter(Boolean).join(' ')}
+                        {[err.tooth && `Tooth: ${err.tooth}`, err.quantity && `Qty: ${err.quantity}`, err.price && `Price: ${err.price}`].filter(Boolean).join(' ')}
                       </p>
                     )}
                   </fieldset>

@@ -65,6 +65,7 @@ export function useInvoices(options?: UseInvoicesOptions) {
       id: item.id,
       invoice_id: item.invoice_id,
       description: item.description,
+      tooth_number: item.tooth_number ?? null,
       quantity: item.quantity,
       unit_price: Number(item.unit_price),
       total: Number(item.total),
@@ -226,6 +227,8 @@ export function useInvoices(options?: UseInvoicesOptions) {
           .filter((item) => item.description)
           .map((item) => ({
             description: item.description,
+            // create_invoice_with_items (phase23) already stores this; empty means no tooth.
+            tooth_number: item.tooth_number?.trim() || null,
             quantity: item.quantity,
             unit_price: item.unit_price,
           })),

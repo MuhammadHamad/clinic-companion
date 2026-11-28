@@ -155,7 +155,10 @@ export function InvoiceViewDialog({
                   <TableBody>
                     {localInvoice.items?.map((item, index) => (
                       <TableRow key={index} className="hover:bg-muted/20 transition-colors">
-                        <TableCell className="font-medium text-foreground">{item.description}</TableCell>
+                        <TableCell className="font-medium text-foreground">
+                          {item.description}
+                          {item.tooth_number && <span className="block text-xs font-normal text-muted-foreground">Tooth {item.tooth_number}</span>}
+                        </TableCell>
                         <TableCell className="text-right text-foreground">{item.quantity}</TableCell>
                         <TableCell className="text-right text-foreground">Rs. {item.unit_price.toLocaleString()}</TableCell>
                         <TableCell className="text-right font-medium text-foreground">Rs. {item.total.toLocaleString()}</TableCell>

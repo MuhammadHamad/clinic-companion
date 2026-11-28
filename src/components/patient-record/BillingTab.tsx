@@ -132,7 +132,7 @@ export function BillingTab({ record, summary, canBill, onOpenInvoice, onPayInvoi
                         </button>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{formatDay(inv.invoice_date)}</TableCell>
-                      <TableCell className="max-w-[10rem] truncate xl:max-w-[16rem]" title={(inv.items || []).map((i) => i.description).join(', ')}>
+                      <TableCell className="max-w-[10rem] truncate xl:max-w-[16rem]" title={(inv.items || []).map((i) => (i.tooth_number ? `${i.description} (tooth ${i.tooth_number})` : i.description)).join(', ')}>
                         {invoiceSummary(inv)}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right">{formatMoney(inv.total_amount)}</TableCell>

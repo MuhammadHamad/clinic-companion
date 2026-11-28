@@ -86,6 +86,8 @@ export interface InvoiceItem {
   id: string;
   invoice_id: string;
   description: string;
+  /** Which tooth or teeth the work was on, as the dentist writes it (e.g. "36", "36, 37", "UR6"). */
+  tooth_number?: string | null;
   quantity: number;
   unit_price: number;
   total: number;

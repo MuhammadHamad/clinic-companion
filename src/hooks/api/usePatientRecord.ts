@@ -78,6 +78,7 @@ const mapInvoice = (row: any, patient: Patient): Invoice => ({
     id: item.id,
     invoice_id: item.invoice_id,
     description: item.description,
+    tooth_number: item.tooth_number ?? null,
     quantity: Number(item.quantity) || 0,
     unit_price: Number(item.unit_price) || 0,
     total: Number(item.total) || 0,
