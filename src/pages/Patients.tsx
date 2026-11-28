@@ -26,6 +26,7 @@ import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { ageInYears, formatDay, formatMoney } from '@/lib/format';
 import { patientSchema } from '@/lib/validation';
 import { PATIENTS_CHANGED_EVENT } from '@/components/quick-actions/context';
+import { useCachedState } from '@/lib/pageCache';
 
 const LIST_STATE_KEY = 'cc.customers.listState';
 
@@ -95,7 +96,7 @@ export default function Patients() {
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
   const [duplicatePatientInfo, setDuplicatePatientInfo] = useState<Patient | null>(null);
 
-  const [patientsStats, setPatientsStats] = useState({
+  const [patientsStats, setPatientsStats] = useCachedState(activeClinicId ? `patients-stats:${activeClinicId}` : null, {
     total: 0,
     active: 0,
     newThisMonth: 0,
@@ -142,10 +143,10 @@ export default function Patients() {
     }
   }, [activeClinicId]);
 
-  const [invoiceSummariesByPatientId, setInvoiceSummariesByPatientId] = useState<
+  const [invoiceSummariesByPatientId, setInvoiceSummariesByPatientId] = useCachedState<
     Record<string, { balance: number; lastVisit: string | null }>
-  >({});
-  const [totalOutstanding, setTotalOutstanding] = useState(0);
+  >(activeClinicId ? `patients-summaries:${activeClinicId}` : null, {});
+  const [totalOutstanding, setTotalOutstanding] = useCachedState(activeClinicId ? `patients-owed:${activeClinicId}` : null, 0);
 
   const [isRestoreOpen, setIsRestoreOpen] = useState(false);
   const [patientToRestore, setPatientToRestore] = useState<Patient | null>(null);

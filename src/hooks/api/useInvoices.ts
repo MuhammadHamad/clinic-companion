@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import { Invoice, InvoiceItem, InvoiceStatus, Patient, PaymentMethod } from '@/types';
 import { useToast } from '@/hooks';
 import { useTenant } from '@/contexts/TenantContext';
+import { useCachedState } from '@/lib/pageCache';
 
 const formatLocalDate = (date: Date) => {
   const y = date.getFullYear();
@@ -20,15 +21,16 @@ type UseInvoicesOptions = {
 };
 
 export function useInvoices(options?: UseInvoicesOptions) {
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { activeClinicId } = useTenant();
+  // Remembered between visits: Billing shows at once and refreshes quietly.
+  const [invoices, setInvoices, fromCache] = useCachedState<Invoice[]>(activeClinicId ? `invoices:${activeClinicId}` : null, []);
+  const [isLoading, setIsLoading] = useState(!fromCache);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const hasLoadedOnceRef = useRef(false);
+  const hasLoadedOnceRef = useRef(fromCache);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const autoFetch = options?.autoFetch ?? true;
-  const { activeClinicId } = useTenant();
 
   const mapRowToInvoice = (inv: any): Invoice => ({
     id: inv.id,

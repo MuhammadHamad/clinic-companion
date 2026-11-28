@@ -3,6 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { logger } from '@/lib/logger';
 import { InventoryItem, InventoryCategory, InventoryStatus, MovementType, StockMovement } from '@/types';
 import { useToast } from '@/hooks';
+import { useCachedState } from '@/lib/pageCache';
+import { useTenant } from '@/contexts/TenantContext';
 
 type ItemsPageParams = {
   page: number;
@@ -13,18 +15,20 @@ type ItemsPageParams = {
 };
 
 export function useInventory() {
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [categories, setCategories] = useState<InventoryCategory[]>([]);
+  const { activeClinicId } = useTenant();
+  // Remembered between visits, so the page shows at once and refreshes quietly.
+  const [items, setItems, fromCache] = useCachedState<InventoryItem[]>(activeClinicId ? `inventory-items:${activeClinicId}` : null, []);
+  const [categories, setCategories] = useCachedState<InventoryCategory[]>(activeClinicId ? `inventory-categories:${activeClinicId}` : null, []);
   const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!fromCache);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const hasLoadedOnceRef = useRef(false);
+  const hasLoadedOnceRef = useRef(fromCache);
   const { toast } = useToast();
 
   // Server-side pagination state
-  const [pagedItems, setPagedItems] = useState<InventoryItem[]>([]);
-  const [pagedTotalCount, setPagedTotalCount] = useState(0);
+  const [pagedItems, setPagedItems] = useCachedState<InventoryItem[]>(activeClinicId ? `inventory-page:${activeClinicId}` : null, []);
+  const [pagedTotalCount, setPagedTotalCount] = useCachedState<number>(activeClinicId ? `inventory-page-count:${activeClinicId}` : null, 0);
   const [isPageLoading, setIsPageLoading] = useState(false);
 
   const generateItemCode = () => {

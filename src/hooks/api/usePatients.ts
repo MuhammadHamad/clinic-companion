@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { Patient } from '@/types';
 import { useToast } from '@/hooks';
 import { useTenant } from '@/contexts/TenantContext';
+import { useCachedState } from '@/lib/pageCache';
 
 type PatientsPageParams = {
   page: number;
@@ -25,17 +26,21 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export function usePatients(options?: { autoFetch?: boolean }) {
-  const [patients, setPatients] = useState<Patient[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { activeClinicId } = useTenant();
+  // Remembered between visits, so lists show at once and refresh quietly.
+  const [patients, setPatients, fromCache] = useCachedState<Patient[]>(
+    activeClinicId && options?.autoFetch !== false ? `patients:${activeClinicId}` : null,
+    [],
+  );
+  const [isLoading, setIsLoading] = useState(!fromCache);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const hasLoadedOnceRef = useRef(false);
-  const [pagedPatients, setPagedPatients] = useState<Patient[]>([]);
-  const [pagedTotalCount, setPagedTotalCount] = useState<number>(0);
+  const hasLoadedOnceRef = useRef(fromCache);
+  const [pagedPatients, setPagedPatients] = useCachedState<Patient[]>(activeClinicId ? `patients-page:${activeClinicId}` : null, []);
+  const [pagedTotalCount, setPagedTotalCount] = useCachedState<number>(activeClinicId ? `patients-page-count:${activeClinicId}` : null, 0);
   const [isPageLoading, setIsPageLoading] = useState(false);
   const fetchPatientsPageRequestIdRef = useRef(0);
   const { toast } = useToast();
-  const { activeClinicId } = useTenant();
 
   const mapRowToPatient = (p: any): Patient => ({
     id: p.id,

@@ -1,4 +1,6 @@
+import { Suspense, useEffect } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { clearPageCache } from '@/lib/pageCache';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { QuickActionsProvider } from '@/components/quick-actions/QuickActions';
 import { useAuth } from '@/contexts/AuthContext';
@@ -9,7 +11,30 @@ export function MainLayout() {
   const { user, logout } = useAuth();
   const { isSuperAdmin, isLoading: isRoleLoading } = useUserRole();
 
+  // Fetch every page's code while the clinic is idle, so the first visit to a page does not wait for a download.
+  useEffect(() => {
+    const prefetch = () => {
+      void import('@/pages/Home');
+      void import('@/pages/Appointments');
+      void import('@/pages/Patients');
+      void import('@/pages/PatientDetail');
+      void import('@/pages/Invoices');
+      void import('@/pages/Utilities');
+      void import('@/pages/Inventory');
+      void import('@/pages/Reports');
+      void import('@/pages/Settings');
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(prefetch, { timeout: 3000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const handleLogout = async () => {
+    clearPageCache();
     await logout();
     navigate('/login');
   };
@@ -45,10 +70,22 @@ export function MainLayout() {
       />
       <main className="lg:pl-60">
         <div className="min-h-screen pt-14 lg:pt-0">
-          <Outlet />
+          {/* Only the page area waits while a page's code downloads; the menu stays. */}
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
     </div>
     </QuickActionsProvider>
+  );
+}
+
+function PageLoading() {
+  return (
+    <div className="space-y-4 p-4 sm:p-6" aria-busy="true" aria-label="Loading">
+      <div className="h-7 w-48 animate-pulse rounded-md bg-muted" />
+      <div className="h-64 animate-pulse rounded-xl bg-muted/60" />
+    </div>
   );
 }

@@ -219,14 +219,6 @@ export function Sidebar({ onLogout, user }: SidebarProps) {
           <span className="flex-1">Dark theme</span>
           <Switch checked={isDarkMode} tabIndex={-1} aria-hidden="true" className="pointer-events-none scale-75" />
         </DropdownMenuItem>
-        {effectiveRole === 'admin' && (
-          <DropdownMenuItem asChild>
-            <Link to="/settings">
-              <Settings className="mr-2 h-4 w-4" aria-hidden="true" />
-              Settings
-            </Link>
-          </DropdownMenuItem>
-        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onLogout} className="text-destructive focus:text-destructive">
           <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />

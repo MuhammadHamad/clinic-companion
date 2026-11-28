@@ -15,6 +15,10 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** The same person, unchanged: keep the old object so everything that depends on it does not run again. */
+const keepIfSame = (prev: User | null, next: User | null) =>
+  prev && next && prev.id === next.id && prev.updated_at === next.updated_at && prev.email === next.email ? prev : next;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -25,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         setSession(session);
-        setUser(session?.user ?? null);
+        setUser((prev) => keepIfSame(prev, session?.user ?? null));
         setIsLoading(false);
       }
     );
@@ -33,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // THEN check for existing session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      setUser(session?.user ?? null);
+      setUser((prev) => keepIfSame(prev, session?.user ?? null));
       setIsLoading(false);
     });
 

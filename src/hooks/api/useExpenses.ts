@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { useToast } from '@/hooks';
 import { useTenant } from '@/contexts/TenantContext';
 import type { Expense, ExpenseCategory, PaymentMethod, RecurringExpense } from '@/types';
+import { useCachedState } from '@/lib/pageCache';
 
 type ExpenseCategoryRow = {
   id: string;
@@ -71,14 +72,16 @@ export function useExpenses(options?: { autoFetch?: boolean }) {
   const { activeClinicId } = useTenant();
   const { toast } = useToast();
 
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [categories, setCategories] = useState<ExpenseCategory[]>([]);
-  const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Remembered between visits, so the page shows at once and refreshes quietly.
+  const cacheKey = activeClinicId && autoFetch ? activeClinicId : null;
+  const [expenses, setExpenses, fromCache] = useCachedState<Expense[]>(cacheKey ? `expenses:${cacheKey}` : null, []);
+  const [categories, setCategories] = useCachedState<ExpenseCategory[]>(cacheKey ? `expense-categories:${cacheKey}` : null, []);
+  const [recurringExpenses, setRecurringExpenses] = useCachedState<RecurringExpense[]>(cacheKey ? `recurring-expenses:${cacheKey}` : null, []);
+  const [isLoading, setIsLoading] = useState(!fromCache);
   const [isRecurringLoading, setIsRecurringLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const hasLoadedOnceRef = useRef(false);
+  const hasLoadedOnceRef = useRef(fromCache);
 
   const mapRowToCategory = (row: unknown): ExpenseCategory => {
     const c = row as ExpenseCategoryRow;

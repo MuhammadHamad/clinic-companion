@@ -83,7 +83,6 @@ import { cn } from '@/lib/utils';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTenant } from '@/contexts/TenantContext';
 import { format } from 'date-fns';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 const statusColors: Record<InventoryStatus, string> = {
   in_stock: 'bg-success/10 text-success border-success/20',
@@ -614,6 +613,8 @@ export default function Inventory() {
     const supplierContact = selectedSupplier.contact || '';
     const rangeLabel = getSupplierLedgerRangeLabel();
 
+    // The PDF library is large (most of this page's download), so it is fetched only when a ledger is exported.
+    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
     const pdfDoc = await PDFDocument.create();
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);

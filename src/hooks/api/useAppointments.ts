@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import { Appointment, AppointmentStatus, AppointmentType, Patient } from '@/types';
 import { useToast } from '@/hooks';
 import { useTenant } from '@/contexts/TenantContext';
+import { useCachedState } from '@/lib/pageCache';
 
 const buildAppointmentTypeCandidates = (raw: string): string[] => {
   const v = String(raw || '').trim();
@@ -21,14 +22,15 @@ const toHHMM = (value: unknown) => {
 };
 
 export function useAppointments() {
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const { activeClinicId } = useTenant();
+  // Remembered between visits: the schedule shows at once and refreshes quietly.
+  const [appointments, setAppointments, fromCache] = useCachedState<Appointment[]>(activeClinicId ? `appointments:${activeClinicId}` : null, []);
   const [appointmentTypeValues, setAppointmentTypeValues] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!fromCache);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const hasLoadedOnceRef = useRef(false);
+  const hasLoadedOnceRef = useRef(fromCache);
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { activeClinicId } = useTenant();
 
   const fetchAppointments = useCallback(async () => {
     try {
