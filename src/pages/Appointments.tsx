@@ -8,13 +8,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AppointmentSheet } from '@/components/schedule/AppointmentSheet';
 import { BookingSheet, type BookingStart } from '@/components/schedule/BookingSheet';
 import { ScheduleGrid } from '@/components/schedule/ScheduleGrid';
-import { fromIsoDay, isoDay, shiftDays, startOfWeek, toMinutes } from '@/components/schedule/helpers';
+import { MonthGrid } from '@/components/schedule/MonthGrid';
+import { fromIsoDay, isoDay, monthDays, shiftDays, startOfWeek, toMinutes } from '@/components/schedule/helpers';
 import { useAppointments, usePatients } from '@/hooks';
 import { useIsMobile } from '@/hooks/ui/use-mobile';
 import { cn } from '@/lib/utils';
 import type { Appointment } from '@/types';
 
-type View = 'day' | 'week';
+type View = 'day' | 'week' | 'month';
 
 /** The hours shown unless an appointment falls outside them. */
 const DEFAULT_START = 8;
@@ -25,7 +26,8 @@ export default function Appointments() {
   const { patients, createPatient } = usePatients();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [view, setView] = useState<View>('day');
+  // Week is the default; phones show a day instead, since seven columns do not fit.
+  const [view, setView] = useState<View>('week');
   const [anchor, setAnchor] = useState(() => {
     const requested = searchParams.get('date');
     return requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? fromIsoDay(requested) : new Date();
@@ -35,18 +37,31 @@ export default function Appointments() {
   // Cancelled visits are hidden by default: they would cover the time they freed.
   const [showCancelled, setShowCancelled] = useState(false);
 
-  const effectiveView: View = isMobile ? 'day' : view;
+  const effectiveView: View = isMobile && view === 'week' ? 'day' : view;
   const today = isoDay(new Date());
 
   const days = useMemo(() => {
     if (effectiveView === 'day') return [isoDay(anchor)];
+    if (effectiveView === 'month') return monthDays(anchor);
     const monday = startOfWeek(anchor);
     return Array.from({ length: 7 }, (_, i) => isoDay(shiftDays(monday, i)));
   }, [anchor, effectiveView]);
+  // The month view also shows the edges of the months around it; the totals count only the month itself.
+  const countedDays = useMemo(
+    () => (effectiveView === 'month' ? days.filter((d) => fromIsoDay(d).getMonth() === anchor.getMonth()) : days),
+    [days, effectiveView, anchor],
+  );
 
-  const inRange = useMemo(() => appointments.filter((a) => days.includes(a.appointment_date)), [appointments, days]);
-  const cancelledCount = inRange.filter((a) => a.status === 'cancelled').length;
+  const inRange = useMemo(() => {
+    const wanted = new Set(days);
+    return appointments.filter((a) => wanted.has(a.appointment_date));
+  }, [appointments, days]);
   const shown = useMemo(() => (showCancelled ? inRange : inRange.filter((a) => a.status !== 'cancelled')), [inRange, showCancelled]);
+  const counted = useMemo(() => {
+    const wanted = new Set(countedDays);
+    return inRange.filter((a) => wanted.has(a.appointment_date));
+  }, [inRange, countedDays]);
+  const cancelledCount = counted.filter((a) => a.status === 'cancelled').length;
 
   // Wider than the usual hours when an appointment is earlier or later.
   const [startHour, endHour] = useMemo(() => {
@@ -86,7 +101,13 @@ export default function Appointments() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookFor, wantsNew]);
 
-  const step = (direction: 1 | -1) => setAnchor((d) => shiftDays(d, direction * (effectiveView === 'day' ? 1 : 7)));
+  const step = (direction: 1 | -1) =>
+    setAnchor((d) =>
+      effectiveView === 'month'
+        ? new Date(d.getFullYear(), d.getMonth() + direction, 1, 12)
+        : shiftDays(d, direction * (effectiveView === 'day' ? 1 : 7)),
+    );
+  const unit = effectiveView === 'day' ? 'day' : effectiveView === 'week' ? 'week' : 'month';
 
   const title =
     effectiveView === 'day'
@@ -94,7 +115,9 @@ export default function Appointments() {
           'en-GB',
           isMobile ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
         )
-      : (() => {
+      : effectiveView === 'month'
+        ? anchor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+        : (() => {
           const first = fromIsoDay(days[0]);
           const last = fromIsoDay(days[6]);
           const sameMonth = first.getMonth() === last.getMonth();
@@ -102,21 +125,21 @@ export default function Appointments() {
         })();
 
   const counts = useMemo(() => {
-    const live = shown.filter((a) => a.status !== 'cancelled');
-    const done = shown.filter((a) => a.status === 'completed').length;
-    const unmarked = shown.filter(
+    const live = counted.filter((a) => a.status !== 'cancelled');
+    const done = counted.filter((a) => a.status === 'completed').length;
+    const unmarked = counted.filter(
       (a) =>
         (a.status === 'scheduled' || a.status === 'confirmed') &&
         (a.appointment_date < today || (a.appointment_date === today && a.end_time <= nowHHMM())),
     ).length;
     return { booked: live.length, done, unmarked };
-  }, [shown, today]);
+  }, [counted, today]);
 
   const openBooking = (day: string, time?: string) => setBooking({ open: true, start: { day, time } });
   const opened = openId ? appointments.find((a) => a.id === openId) || null : null;
 
   const actions = (
-    <Button onClick={() => openBooking(days.includes(today) || days[0] < today ? today : days[0])}>
+    <Button onClick={() => openBooking(countedDays.includes(today) || countedDays[0] < today ? today : countedDays[0])}>
       <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
       New appointment
     </Button>
@@ -129,13 +152,13 @@ export default function Appointments() {
       <div className="space-y-3 p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" onClick={() => step(-1)} aria-label={effectiveView === 'day' ? 'Previous day' : 'Previous week'}>
+            <Button variant="outline" size="icon" onClick={() => step(-1)} aria-label={`Previous ${unit}`}>
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
             <Button variant="outline" onClick={() => setAnchor(new Date())}>
               Today
             </Button>
-            <Button variant="outline" size="icon" onClick={() => step(1)} aria-label={effectiveView === 'day' ? 'Next day' : 'Next week'}>
+            <Button variant="outline" size="icon" onClick={() => step(1)} aria-label={`Next ${unit}`}>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
@@ -152,24 +175,22 @@ export default function Appointments() {
             onChange={(e) => e.target.value && setAnchor(fromIsoDay(e.target.value))}
             className="h-10 w-auto"
           />
-          {!isMobile && (
-            <div role="group" aria-label="View" className="inline-flex rounded-md border border-border bg-muted p-0.5">
-              {(['day', 'week'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={view === v}
-                  onClick={() => setView(v)}
-                  className={cn(
-                    'rounded px-3 py-1.5 text-sm font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    view === v ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-          )}
+          <div role="group" aria-label="View" className="inline-flex rounded-md border border-border bg-muted p-0.5">
+            {(isMobile ? (['day', 'month'] as const) : (['day', 'week', 'month'] as const)).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={effectiveView === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  'rounded px-3 py-1.5 text-sm font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  effectiveView === v ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -204,6 +225,18 @@ export default function Appointments() {
 
         {isLoading && appointments.length === 0 ? (
           <Skeleton className="h-[32rem] w-full rounded-xl" />
+        ) : effectiveView === 'month' ? (
+          <MonthGrid
+            month={anchor}
+            appointments={shown}
+            patientName={patientName}
+            compact={isMobile}
+            onOpen={(a) => setOpenId(a.id)}
+            onPickDay={(day) => {
+              setAnchor(fromIsoDay(day));
+              setView('day');
+            }}
+          />
         ) : (
           <ScheduleGrid
             days={days}

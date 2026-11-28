@@ -89,3 +89,13 @@ export const layoutColumns = (appointments: Appointment[]) => {
   closeGroup();
   return result;
 };
+
+/** The days a month view shows: whole weeks, Monday first, from the week of the 1st to the week of the last day. */
+export const monthDays = (anyDayInMonth: Date) => {
+  const first = new Date(anyDayInMonth.getFullYear(), anyDayInMonth.getMonth(), 1, 12);
+  const last = new Date(anyDayInMonth.getFullYear(), anyDayInMonth.getMonth() + 1, 0, 12);
+  const end = isoDay(shiftDays(startOfWeek(last), 6));
+  const days: string[] = [];
+  for (let d = startOfWeek(first); isoDay(d) <= end; d = shiftDays(d, 1)) days.push(isoDay(d));
+  return days;
+};
