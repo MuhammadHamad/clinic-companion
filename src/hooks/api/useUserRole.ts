@@ -41,7 +41,8 @@ export function useUserRole(): UseUserRoleReturn {
   const canAccessSettings = isAdmin || isSuperAdmin;
   const canManagePatients = isSuperAdmin || isAdmin || isDentist || isReceptionist;
   const canManageAppointments = isSuperAdmin || isAdmin || isDentist || isReceptionist;
-  const canManageInvoices = isSuperAdmin || isAdmin || isReceptionist;
+  // Dentists bill too (owner's decision, 30 Nov 2026): many treat and charge in the same visit.
+  const canManageInvoices = isSuperAdmin || isAdmin || isReceptionist || isDentist;
   const canViewReports = isSuperAdmin || isAdmin || isDentist;
 
   return {

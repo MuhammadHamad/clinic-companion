@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { useToast, useTreatmentTypes } from '@/hooks';
+import { useToast, useTreatmentTypes, useUserRole } from '@/hooks';
 import { formatMoney, parseAmount } from '@/lib/format';
 import { invoiceSchema } from '@/lib/validation';
 import type { InvoiceItem, Patient } from '@/types';
@@ -55,6 +55,9 @@ const MAX_LINES = 50;
 export function NewInvoiceSheet({ open, onOpenChange, patient, createInvoice, onSaved }: NewInvoiceSheetProps) {
   const { toast } = useToast();
   const { treatmentTypes, isLoading: isLoadingServices, createTreatmentType, updateTreatmentType, deleteTreatmentType } = useTreatmentTypes();
+  // Only an admin may change the price list (database rule); others choose from it.
+  const { isAdmin, isSuperAdmin } = useUserRole();
+  const canEditServices = isAdmin || isSuperAdmin;
   const ids = useId();
   const nextKey = useRef(1);
   const newLine = (): Line => ({
@@ -220,15 +223,19 @@ export function NewInvoiceSheet({ open, onOpenChange, patient, createInvoice, on
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-medium text-foreground">Items</h3>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setIsServicesOpen(true)}>
-                  <Settings2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Manage services
-                </Button>
+                {canEditServices && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setIsServicesOpen(true)}>
+                    <Settings2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Manage services
+                  </Button>
+                )}
               </div>
 
               {!isLoadingServices && treatmentTypes.length === 0 && (
                 <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground">
-                  There are no services to choose from yet. Add them with Manage services.
+                  {canEditServices
+                    ? 'There are no services to choose from yet. Add them with Manage services.'
+                    : 'There are no services to choose from yet. Ask the clinic admin to add them.'}
                 </p>
               )}
 

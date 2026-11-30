@@ -281,7 +281,7 @@ export default function Users() {
             <AlertDialogDescription>
               {roleChangeState.user?.email || 'This person'} becomes {ROLE_LABEL[roleChangeState.nextRole || ''] || 'the new role'}.{' '}
               {roleChangeState.nextRole === 'dentist'
-                ? 'They will see Today, Schedule, Patients and Reports, and no longer Billing.'
+                ? 'They will see Today, Schedule, Patients, Billing and Reports.'
                 : 'They will see Today, Schedule, Patients and Billing, and no longer Reports.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -389,7 +389,7 @@ export default function Users() {
                 </SelectContent>
               </Select>
               <p className="text-sm text-muted-foreground">
-                {addForm.role === 'dentist' ? 'Sees Today, Schedule, Patients and Reports.' : 'Sees Today, Schedule, Patients and Billing.'}
+                {addForm.role === 'dentist' ? 'Sees Today, Schedule, Patients, Billing and Reports.' : 'Sees Today, Schedule, Patients and Billing.'}
               </p>
             </div>
           </form>

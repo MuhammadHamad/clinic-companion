@@ -62,7 +62,7 @@ const sections: NavSection[] = [
   {
     label: 'Money',
     items: [
-      { name: 'Billing', href: '/invoices', icon: FileText, allowedRoles: ['admin', 'receptionist'] },
+      { name: 'Billing', href: '/invoices', icon: FileText, allowedRoles: ['admin', 'receptionist', 'dentist'] },
       { name: 'Expenses', href: '/utilities', icon: Wallet, allowedRoles: ['admin'] },
     ],
   },

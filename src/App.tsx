@@ -98,7 +98,7 @@ const App = () => (
                   <Route path="/patients/:patientId" element={<PatientDetail />} />
                   <Route path="/appointments" element={<Appointments />} />
                   {/* Same role rules as the sidebar and useUserRole (canManageInvoices, canViewReports, canAccessSettings). */}
-                  <Route path="/invoices" element={<RoleRoute allow={['admin', 'receptionist']}><Invoices /></RoleRoute>} />
+                  <Route path="/invoices" element={<RoleRoute allow={['admin', 'receptionist', 'dentist']}><Invoices /></RoleRoute>} />
                   <Route path="/inventory" element={<RoleRoute allow={['admin']}><Inventory /></RoleRoute>} />
                   <Route path="/utilities" element={<RoleRoute allow={['admin']}><Utilities /></RoleRoute>} />
                   <Route path="/reports" element={<RoleRoute allow={['admin', 'dentist']}><Reports /></RoleRoute>} />

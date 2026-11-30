@@ -25,10 +25,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { useInvoices, useInventory, usePatients } from '@/hooks';
+import { useInvoices, useInventory, usePatients, useUserRole } from '@/hooks';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
-import { shortMoney } from '@/lib/format';
+import { formatMoney, shortMoney, todayIso } from '@/lib/format';
 import { useCachedState } from '@/lib/pageCache';
 import { PAYMENT_METHOD_LABEL } from '@/components/patient-record/helpers';
 import { useTenant } from '@/contexts/TenantContext';
@@ -47,10 +47,11 @@ export default function Reports() {
     const timestamps = [invoicesLastUpdated, inventoryLastUpdated, patientsLastUpdated].filter(Boolean);
     return timestamps.length > 0 ? new Date(Math.max(...timestamps.map(d => d!.getTime()))) : null;
   });
-  const [dateRange, setDateRange] = useState({
-    start: new Date(new Date().setDate(1)).toISOString().split('T')[0], // First day of month
-    end: new Date().toISOString().split('T')[0], // Today
-  });
+  // Local dates: toISOString() would give yesterday's date between midnight and 5 am in Pakistan.
+  const [dateRange, setDateRange] = useState(() => ({
+    start: `${todayIso().slice(0, 8)}01`, // First day of this month
+    end: todayIso(),
+  }));
 
   // Filter out void invoices for accurate reporting
   const activeInvoices = useMemo(() => invoices.filter((i) => !i.is_void), [invoices]);
@@ -71,6 +72,57 @@ export default function Reports() {
   }[]>(paymentsKey, []);
 
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
+
+  // Money out: expenses in the same date range. Only admins may read expenses (database rule), so the
+  // section is not shown to dentists, who can open Reports.
+  const { isAdmin, isSuperAdmin } = useUserRole();
+  const canSeeExpenses = isAdmin || isSuperAdmin;
+  const expensesKey = activeClinicId && canSeeExpenses ? `reports-expenses:${activeClinicId}:${dateRange.start}:${dateRange.end}` : null;
+  const [expenseRows, setExpenseRows, expensesCached] = useCachedState<{ amount: number; category: string }[]>(expensesKey, []);
+  const [expensesState, setExpensesState] = useState<'idle' | 'loading' | 'error'>(expensesCached ? 'idle' : 'loading');
+  // Bumped by Refresh, to load the expenses again.
+  const [expensesReload, setExpensesReload] = useState(0);
+
+  useEffect(() => {
+    if (!expensesKey || !activeClinicId) return;
+    let cancelled = false;
+    setExpensesState((s) => (expenseRows.length > 0 ? s : 'loading'));
+    supabase
+      .from('expenses')
+      .select('amount, category:expense_categories(name)')
+      .eq('clinic_id', activeClinicId)
+      .gte('expense_date', dateRange.start)
+      .lte('expense_date', dateRange.end)
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          logger.error('Error loading expenses for reports:', error);
+          setExpensesState('error');
+          return;
+        }
+        setExpenseRows(
+          (data || []).map((row: { amount: number | string; category: { name?: string } | { name?: string }[] | null }) => {
+            const cat = Array.isArray(row.category) ? row.category[0] : row.category;
+            return { amount: Number(row.amount) || 0, category: cat?.name || 'No category' };
+          }),
+        );
+        setExpensesState('idle');
+      });
+    return () => {
+      cancelled = true;
+    };
+    // expensesKey is built from the clinic and the date range.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expensesKey, expensesReload]);
+
+  const moneyInOut = useMemo(() => {
+    const collected = paymentsInRange.reduce((sum, p) => sum + p.amount, 0);
+    const spent = expenseRows.reduce((sum, e) => sum + e.amount, 0);
+    const byCategory = new Map<string, number>();
+    for (const e of expenseRows) byCategory.set(e.category, (byCategory.get(e.category) || 0) + e.amount);
+    const categories = [...byCategory.entries()].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
+    return { collected, spent, left: collected - spent, categories };
+  }, [paymentsInRange, expenseRows]);
   // The range whose figures are on screen: a new range shows "Loading" rather than the old range's numbers.
   const shownPaymentsKeyRef = useRef<string | null>(paymentsCached ? paymentsKey : null);
 
@@ -89,6 +141,7 @@ export default function Reports() {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    setExpensesReload((n) => n + 1);
     try {
       await Promise.allSettled([
         fetchInvoices(),
@@ -652,6 +705,70 @@ export default function Reports() {
 
           {/* Revenue Report */}
           <TabsContent value="revenue" className="space-y-6">
+            {canSeeExpenses && (
+              <section className="rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="money-in-out-title">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="money-in-out-title" className="font-display text-base font-semibold text-foreground">
+                    Money in and out
+                  </h2>
+                  <p className="text-xs text-muted-foreground">Payments taken minus expenses, for the dates above</p>
+                </div>
+                {expensesState === 'error' ? (
+                  <p role="status" className="mt-3 text-sm text-muted-foreground">
+                    Could not load the expenses. Press Refresh to try again.
+                  </p>
+                ) : (
+                  <>
+                    <dl className="mt-3 grid grid-cols-3 gap-3">
+                      <div>
+                        <dt className="text-sm text-muted-foreground">Money in</dt>
+                        <dd className="mt-0.5 font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">{formatMoney(moneyInOut.collected)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-sm text-muted-foreground">Money out</dt>
+                        <dd className="mt-0.5 font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+                          {expensesState === 'loading' && expenseRows.length === 0 ? '…' : formatMoney(moneyInOut.spent)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-sm text-muted-foreground">What's left</dt>
+                        <dd
+                          className={cn(
+                            'mt-0.5 font-display text-lg font-semibold tracking-tight sm:text-xl',
+                            moneyInOut.left < 0 ? 'text-destructive' : 'text-success',
+                          )}
+                        >
+                          {expensesState === 'loading' && expenseRows.length === 0 ? '…' : formatMoney(moneyInOut.left)}
+                        </dd>
+                      </div>
+                    </dl>
+                    {moneyInOut.categories.length > 0 ? (
+                      <div className="mt-4 space-y-2">
+                        <p className="text-sm font-medium text-foreground">Where the money went</p>
+                        <ul className="space-y-1.5">
+                          {moneyInOut.categories.slice(0, 8).map((c) => (
+                            <li key={c.name} className="text-sm">
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="truncate text-foreground">{c.name}</span>
+                                <span className="shrink-0 tabular-nums text-muted-foreground">{formatMoney(c.amount)}</span>
+                              </div>
+                              <div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden="true">
+                                <div className="h-1.5 rounded-full bg-primary/70" style={{ width: `${Math.max(2, (c.amount / (moneyInOut.spent || 1)) * 100)}%` }} />
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      expensesState === 'idle' && (
+                        <p className="mt-3 text-sm text-muted-foreground">No expenses recorded for these dates. Add them under Expenses to see what's left.</p>
+                      )
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+
             {/* Stats */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Card>
