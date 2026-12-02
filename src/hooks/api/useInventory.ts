@@ -436,7 +436,8 @@ export function useInventory() {
       if (insertedMovement) {
         setMovements((prev) => [mapRowToMovement(insertedMovement), ...prev]);
       }
-      return { success: true };
+      // The id lets a supplier bill point at this stock-in (phase 28).
+      return { success: true, movementId: (insertedMovement as { id?: string } | null)?.id ?? null };
     } catch (error: any) {
       logger.error('Error recording movement:', error);
       return { success: false, error: error.message };

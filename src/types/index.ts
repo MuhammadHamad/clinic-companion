@@ -199,6 +199,37 @@ export interface Supplier {
   updated_at: string;
 }
 
+/** What a clinic owes one supplier: bills minus payments (phase 28). A negative balance is an advance. */
+export interface SupplierAccountTotals {
+  supplier_id: string;
+  billed: number;
+  paid: number;
+  balance: number;
+  bill_count: number;
+  payment_count: number;
+  last_bill: string | null;
+  last_payment: string | null;
+}
+
+/** One line of a supplier's account: a bill (adds to what is owed) or a payment (an expense, takes away). */
+export interface SupplierLedgerEntry {
+  kind: 'bill' | 'payment';
+  id: string;
+  date: string;
+  amount: number;
+  description: string | null;
+  reference: string | null;
+  payment_method: PaymentMethod | null;
+  category_id: string | null;
+  patient_id: string | null;
+  patient_name: string | null;
+  stock_movement_id: string | null;
+  notes: string | null;
+  created_at: string;
+  /** What was owed after this entry. */
+  balance: number;
+}
+
 export interface StockMovement {
   id: string;
   inventory_item_id: string;
@@ -295,6 +326,8 @@ export interface Expense {
   payment_method?: PaymentMethod | null;
   description: string;
   notes?: string | null;
+  /** Set when the expense is a payment to a supplier (database-migrations/phase28_supplier_accounts.sql). */
+  supplier_id?: string | null;
   created_at: string;
   category?: ExpenseCategory;
 }

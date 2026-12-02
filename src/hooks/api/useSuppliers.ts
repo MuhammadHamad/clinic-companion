@@ -32,6 +32,8 @@ const clean = (value?: string | null) => {
 
 const friendlyError = (error: { code?: string; message?: string } | null | undefined) => {
   if (error?.code === '23505') return 'There is already a supplier with this name.';
+  // Bills and payments (phase 28) keep the supplier: deleting one with an account would break the books.
+  if (error?.code === '23503') return 'They have bills or payments on record, so they cannot be deleted. Mark them as not buying now instead.';
   if (error?.code === '42P01' || /relation .*suppliers/i.test(error?.message || '')) {
     return 'Suppliers are not switched on for this clinic yet.';
   }

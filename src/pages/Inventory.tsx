@@ -77,7 +77,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { useInventory } from '@/hooks';
-import { InventoryItem, InventoryCategory, InventoryStatus, MovementType, StockMovement } from '@/types';
+import { InventoryItem, InventoryCategory, InventoryStatus, MovementType, PaymentMethod, StockMovement } from '@/types';
 import { useToast } from '@/hooks';
 import { cn } from '@/lib/utils';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -86,6 +86,16 @@ import { format } from 'date-fns';
 import { inventoryItemSchema } from '@/lib/validation';
 import { SupplierFormDialog } from '@/components/suppliers/SupplierFormDialog';
 import { useSuppliers } from '@/hooks/api/useSuppliers';
+import { ChoiceGroup } from '@/components/suppliers/ChoiceGroup';
+import { PaymentCategoryField } from '@/components/suppliers/PaymentCategoryField';
+import {
+  METHOD_OPTIONS,
+  defaultPaymentCategoryId,
+  useExpenseCategoryOptions,
+  useSupplierAccountActions,
+  useSupplierAccountTotals,
+} from '@/hooks/api/useSupplierAccounts';
+import { formatMoney, todayIso } from '@/lib/format';
 
 const statusColors: Record<InventoryStatus, string> = {
   in_stock: 'bg-success/10 text-success border-success/20',
@@ -108,6 +118,14 @@ const UNIT_EXAMPLES: Array<{ value: string; label: string }> = [
   { value: 'strip', label: 'Strip' },
   { value: 'bottle', label: 'Bottle' },
 ];
+
+/** What happens to the supplier's bill for a stock-in (phase 28). */
+type StockBillChoice = 'paid' | 'credit' | 'later';
+const STOCK_BILL_OPTIONS = [
+  ['paid', 'Paid now'],
+  ['credit', 'On credit'],
+  ['later', 'Not now'],
+] as const;
 
 export default function Inventory() {
   const { activeClinicId, activeClinic } = useTenant();
@@ -152,7 +170,7 @@ export default function Inventory() {
   const [itemErrors, setItemErrors] = useState<Partial<Record<ItemField, string>>>({});
   const clearItemError = (field: ItemField) => setItemErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
   // Problems with the stock movement form, and a guard so a double click cannot record it twice.
-  const [movementErrors, setMovementErrors] = useState<{ type?: string; quantity?: string; cost?: string; notes?: string }>({});
+  const [movementErrors, setMovementErrors] = useState<{ type?: string; quantity?: string; cost?: string; bill?: string; notes?: string }>({});
   const [isSavingMovement, setIsSavingMovement] = useState(false);
   const movementLockRef = useRef(false);
 
@@ -290,6 +308,24 @@ export default function Inventory() {
     unit_cost: 0,
     notes: '',
   });
+  // Supplier accounts (phase 28): a stock-in can add the supplier's bill, paid now or on credit.
+  const supplierAccounts = useSupplierAccountTotals();
+  const supplierAccountsOn = supplierAccounts.available === true;
+  const expenseCategories = useExpenseCategoryOptions({ enabled: supplierAccountsOn });
+  const { addBill } = useSupplierAccountActions();
+  const [stockBill, setStockBill] = useState<{ supplierId: string; choice: StockBillChoice | ''; method: PaymentMethod; categoryId: string; requestId: string }>({
+    supplierId: '',
+    choice: '',
+    method: 'cash',
+    categoryId: '',
+    requestId: '',
+  });
+  const stockInTotal = Math.round(Number(movementData.quantity || 0) * Number(movementData.unit_cost || 0) * 100) / 100;
+  const billSupplier = stockBill.supplierId ? supplierRecords.find((s) => s.id === stockBill.supplierId) : undefined;
+  const showStockBill =
+    supplierAccountsOn && movementData.movement_type === 'stock_in' && stockInTotal > 0 && supplierRecords.length > 0;
+  const billCategoryId =
+    stockBill.categoryId || (billSupplier ? defaultPaymentCategoryId(expenseCategories.options, billSupplier.supplier_type) : '');
 
   // Stats are still computed from full items list (fetched on mount)
   const stats = {
@@ -1094,6 +1130,7 @@ export default function Inventory() {
       unit_cost: item.unit_cost || 0,
       notes: '',
     });
+    setStockBill({ supplierId: item.supplier_id || '', choice: '', method: 'cash', categoryId: '', requestId: crypto.randomUUID() });
     setMovementErrors({});
     setIsMovementOpen(true);
   };
@@ -1369,9 +1406,11 @@ export default function Inventory() {
       errors.quantity = `Only ${selectedItem.current_quantity}${selectedItem.unit_of_measure ? ` ${selectedItem.unit_of_measure}` : ''} in stock. Count it again, or record an adjustment.`;
     const cost = Number(movementData.unit_cost || 0);
     if (movementData.movement_type === 'stock_in' && (!Number.isFinite(cost) || cost < 0)) errors.cost = 'The cost cannot be below zero.';
+    const addsBill = showStockBill && !!billSupplier;
+    if (addsBill && !stockBill.choice) errors.bill = 'Choose whether you paid for it now, bought it on credit, or will add the bill later.';
     if (String(movementData.notes || '').length > 200) errors.notes = 'Keep the note under 200 characters.';
     setMovementErrors(errors);
-    const firstProblem = (['type', 'quantity', 'cost', 'notes'] as const).find((k) => errors[k]);
+    const firstProblem = (['type', 'quantity', 'cost', 'bill', 'notes'] as const).find((k) => errors[k]);
     if (firstProblem) {
       window.setTimeout(() => document.getElementById(`movement-${firstProblem}`)?.focus(), 0);
       return;
@@ -1380,11 +1419,41 @@ export default function Inventory() {
     movementLockRef.current = true;
     setIsSavingMovement(true);
     let result: Awaited<ReturnType<typeof recordMovement>>;
+    const billChoice = addsBill ? stockBill.choice : '';
+    let billMessage = '';
+    let billProblem = '';
     try {
       result = await recordMovement(selectedItem.id, {
         ...movementData,
         movement_type: movementData.movement_type as MovementType,
       });
+      // The stock is saved first; the bill follows and points at this stock-in, so it is added once.
+      if (result.success && billSupplier && (billChoice === 'paid' || billChoice === 'credit')) {
+        const movementId = 'movementId' in result ? result.movementId : null;
+        const unit = selectedItem.unit_of_measure ? ` ${selectedItem.unit_of_measure}` : '';
+        const bill = movementId
+          ? await addBill({
+              supplierId: billSupplier.id,
+              amount: stockInTotal,
+              billDate: todayIso(),
+              description: `${selectedItem.item_name} (${qty}${unit})`.slice(0, 200),
+              stockMovementId: movementId,
+              paidNow: billChoice === 'paid' ? stockInTotal : 0,
+              paymentMethod: stockBill.method,
+              categoryId: billChoice === 'paid' ? billCategoryId || null : null,
+              requestId: stockBill.requestId || crypto.randomUUID(),
+            })
+          : { success: false, error: 'The stock-in was saved, but its record did not come back' };
+        if (bill.success) {
+          billMessage =
+            billChoice === 'paid'
+              ? `Bill of ${formatMoney(stockInTotal)} added to ${billSupplier.name}'s account and paid. The payment is in Expenses.`
+              : `${formatMoney(stockInTotal)} added to what you owe ${billSupplier.name}.`;
+          void supplierAccounts.refresh();
+        } else {
+          billProblem = bill.error || 'It could not be saved';
+        }
+      }
     } finally {
       movementLockRef.current = false;
       setIsSavingMovement(false);
@@ -1392,10 +1461,22 @@ export default function Inventory() {
 
     if (result.success) {
       setIsMovementOpen(false);
-      toast({
-        title: 'Stock Updated',
-        description: `${selectedItem.item_name} quantity updated`,
-      });
+      if (billProblem && billSupplier) {
+        toast({
+          title: 'Stock updated, but the bill was not added',
+          description: `${billProblem.replace(/\.$/, '')}. Add it on ${billSupplier.name}'s page.`,
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Stock Updated',
+          description:
+            billMessage ||
+            (billChoice === 'later' && billSupplier
+              ? `${selectedItem.item_name} quantity updated. Add the bill on ${billSupplier.name}'s page when it comes.`
+              : `${selectedItem.item_name} quantity updated`),
+        });
+      }
       // Refresh page data after stock movement
       refreshCurrentPage();
     } else {
@@ -1964,8 +2045,8 @@ export default function Inventory() {
       />
 
       {/* Stock Movement Dialog */}
-      <Dialog open={isMovementOpen} onOpenChange={setIsMovementOpen}>
-        <DialogContent className="max-w-md">
+      <Dialog open={isMovementOpen} onOpenChange={(open) => !isSavingMovement && setIsMovementOpen(open)}>
+        <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Stock Movement</DialogTitle>
             <DialogDescription>
@@ -2089,6 +2170,98 @@ export default function Inventory() {
                     }
                   </span>
                 </p>
+              </div>
+            )}
+
+            {showStockBill && (
+              <div className="space-y-3 rounded-lg border border-border p-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-sm font-medium text-foreground">Supplier bill</p>
+                  <p className="text-sm tabular-nums text-muted-foreground">{formatMoney(stockInTotal)}</p>
+                </div>
+                <div>
+                  <label htmlFor="movement-supplier" className="form-label">Bought from</label>
+                  <Select
+                    value={stockBill.supplierId || 'none'}
+                    onValueChange={(v) => {
+                      if (!v) return;
+                      setStockBill((p) => ({ ...p, supplierId: v === 'none' ? '' : v, categoryId: '' }));
+                      setMovementErrors((p) => ({ ...p, bill: undefined }));
+                    }}
+                  >
+                    <SelectTrigger id="movement-supplier">
+                      <SelectValue>{billSupplier?.name || 'No supplier'}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No supplier</SelectItem>
+                      {supplierRecords
+                        .filter((s) => s.is_active || s.id === stockBill.supplierId)
+                        .map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {billSupplier && (
+                  <>
+                    <div>
+                      <span className="form-label">Paid for it?</span>
+                      <ChoiceGroup<StockBillChoice>
+                        id="movement-bill"
+                        label="Paid for it?"
+                        value={stockBill.choice}
+                        options={STOCK_BILL_OPTIONS}
+                        onChange={(choice) => {
+                          setStockBill((p) => ({ ...p, choice }));
+                          setMovementErrors((p) => ({ ...p, bill: undefined }));
+                        }}
+                        invalid={!!movementErrors.bill}
+                        describedBy={movementErrors.bill ? 'movement-bill-error' : undefined}
+                      />
+                      {movementErrors.bill ? (
+                        <p id="movement-bill-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
+                          {movementErrors.bill}
+                        </p>
+                      ) : (
+                        stockBill.choice && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {stockBill.choice === 'paid'
+                              ? `Adds the bill to ${billSupplier.name}'s account as paid. The payment goes in Expenses.`
+                              : stockBill.choice === 'credit'
+                                ? `Adds ${formatMoney(stockInTotal)} to what you owe ${billSupplier.name}.`
+                                : `Only the stock changes. Add the bill on ${billSupplier.name}'s page when it comes.`}
+                          </p>
+                        )
+                      )}
+                    </div>
+                    {stockBill.choice === 'paid' && (
+                      <>
+                        <div>
+                          <span className="form-label">Paid by</span>
+                          <ChoiceGroup<PaymentMethod>
+                            label="Paid by"
+                            value={stockBill.method}
+                            options={METHOD_OPTIONS}
+                            onChange={(method) => setStockBill((p) => ({ ...p, method }))}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="movement-bill-category" className="form-label">Expense category</label>
+                          <PaymentCategoryField
+                            id="movement-bill-category"
+                            value={billCategoryId}
+                            options={expenseCategories.options}
+                            supplierType={billSupplier.supplier_type}
+                            onChange={(categoryId) => setStockBill((p) => ({ ...p, categoryId }))}
+                            onAddCategory={expenseCategories.addCategory}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
               </div>
             )}
 

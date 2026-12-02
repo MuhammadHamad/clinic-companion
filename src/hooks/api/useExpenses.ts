@@ -24,6 +24,8 @@ type ExpenseRow = {
   recurring_expense_id?: string | null;
   category_id: string | null;
   vendor_name: string | null;
+  /** Only once phase 28 (supplier accounts) is on the database. */
+  supplier_id?: string | null;
   payment_method: PaymentMethod | null;
   description: string;
   notes: string | null;
@@ -106,6 +108,7 @@ export function useExpenses(options?: { autoFetch?: boolean }) {
       recurring_expense_id: e.recurring_expense_id ?? null,
       category_id: e.category_id,
       vendor_name: e.vendor_name,
+      supplier_id: e.supplier_id ?? null,
       payment_method: e.payment_method ?? null,
       description: e.description,
       notes: e.notes,
@@ -586,6 +589,8 @@ export function useExpenses(options?: { autoFetch?: boolean }) {
             payment_method: payload.payment_method || null,
             description: payload.description,
             notes: payload.notes || null,
+            // Sent only when chosen, so saving still works on a database without supplier accounts.
+            ...(payload.supplier_id ? { supplier_id: payload.supplier_id } : {}),
           })
           .select('*, category:expense_categories(*)')
           .single();
@@ -631,6 +636,8 @@ export function useExpenses(options?: { autoFetch?: boolean }) {
             payment_method: payload.payment_method === undefined ? undefined : payload.payment_method || null,
             description: payload.description,
             notes: payload.notes === undefined ? undefined : payload.notes || null,
+            // Left out unless the supplier link changes, so editing works on a database without supplier accounts.
+            ...(payload.supplier_id === undefined ? {} : { supplier_id: payload.supplier_id || null }),
           })
           .eq('clinic_id', activeClinicId)
           .eq('id', expenseId)

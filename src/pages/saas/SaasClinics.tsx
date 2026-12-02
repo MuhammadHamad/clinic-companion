@@ -23,7 +23,7 @@ type ClinicRow = {
 };
 
 type ClinicStats = {
-  customers: number;
+  patients: number;
   invoices: number;
   staff: number;
   outstanding: number;
@@ -145,7 +145,8 @@ export default function SaasClinics() {
     (data || []).forEach((row: any) => {
       const clinicId = String(row.clinic_id);
       statsMap[clinicId] = {
-        customers: Number(row.customers || 0),
+        // phase27_patients_naming.sql adds `patients`; `customers` is the same number on databases without it yet.
+        patients: Number(row.patients ?? row.customers ?? 0),
         invoices: Number(row.invoices || 0),
         staff: Number(row.staff || 0),
         outstanding: Number(row.outstanding || 0),
@@ -430,7 +431,7 @@ export default function SaasClinics() {
                             </div>
                             <div>
                               <div className="text-xs text-muted-foreground">Patients</div>
-                              <div className="text-lg font-semibold">{stats.customers}</div>
+                              <div className="text-lg font-semibold">{stats.patients}</div>
                             </div>
                           </div>
 

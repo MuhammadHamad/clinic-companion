@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,10 +43,12 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useExpenses, useUserRole } from '@/hooks';
+import { useSuppliers } from '@/hooks/api/useSuppliers';
+import { useSupplierAccountTotals } from '@/hooks/api/useSupplierAccounts';
 import type { Expense, PaymentMethod, ExpenseType, RecurringExpense } from '@/types';
 import { Plus, RefreshCw, Trash2, Pencil, ChevronLeft, ChevronRight, Calendar, CheckCircle2, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { parseAmount } from '@/lib/format';
+import { formatDay, formatMoney, parseAmount } from '@/lib/format';
 
  const formatDateInputValue = (date: Date) => {
    const y = date.getFullYear();
@@ -61,6 +63,8 @@ type ExpenseFormState = {
   expense_type: ExpenseType;
   category_id: string;
   vendor_name: string;
+  /** A one-off expense can pay a supplier; '' when it does not. */
+  supplier_id: string;
   payment_method: PaymentMethod;
   description: string;
   notes: string;
@@ -73,6 +77,7 @@ const emptyForm = (): ExpenseFormState => ({
   expense_type: 'ad_hoc',
   category_id: 'none',
   vendor_name: '',
+  supplier_id: '',
   payment_method: 'cash',
   description: '',
   notes: '',
@@ -101,6 +106,10 @@ export default function Utilities() {
     deleteCategory,
     createRecurringExpense,
   } = useExpenses({ autoFetch: false });
+  // Supplier accounts (phase 28): a one-off expense can pay a supplier, and then shows on their account.
+  const supplierAccounts = useSupplierAccountTotals({ enabled: isAdmin });
+  const supplierAccountsOn = supplierAccounts.available === true;
+  const { suppliers } = useSuppliers({ autoFetch: isAdmin && supplierAccountsOn });
 
 
   // Monthly view state
@@ -207,6 +216,7 @@ export default function Utilities() {
       expense_type: 'recurring',
       category_id: template.category_id || 'none',
       vendor_name: template.vendor_name || '',
+      supplier_id: '',
       payment_method: template.payment_method || 'cash',
       description: template.description,
       notes: template.notes || '',
@@ -323,6 +333,7 @@ export default function Utilities() {
       expense_type: expense.expense_type,
       category_id: expense.category_id || 'none',
       vendor_name: expense.vendor_name || '',
+      supplier_id: expense.supplier_id || '',
       payment_method: expense.payment_method || 'cash',
       description: expense.description,
       notes: expense.notes || '',
@@ -342,7 +353,8 @@ export default function Utilities() {
     else if (amount > 10_000_000) errors.amount = 'That amount is too large. Check the number.';
     if (expenseForm.category_id === 'none') errors.category = 'Choose a category.';
     if (expenseForm.description.trim().length > 200) errors.description = 'Keep the description under 200 characters.';
-    if (expenseForm.vendor_name.trim().length > 100) errors.vendor = 'Keep this under 100 characters.';
+    const paysSupplier = expenseForm.expense_type === 'ad_hoc' && !!expenseForm.supplier_id;
+    if (!paysSupplier && expenseForm.vendor_name.trim().length > 100) errors.vendor = 'Keep this under 100 characters.';
     setExpenseErrors(errors);
     if (Object.keys(errors).length > 0 || amount === null) {
       const first = (['date', 'amount', 'category', 'description', 'vendor'] as const).find((k) => errors[k]);
@@ -365,18 +377,23 @@ export default function Utilities() {
     const description = expenseForm.description.trim() || categoryName || 'Expense';
 
     const existingEditingExpense = editingExpenseId ? expenses.find((e) => e.id === editingExpenseId) : undefined;
+    // Only one-off expenses pay a supplier. The link is sent only when chosen, or to remove an old one.
+    const supplierId = expenseForm.expense_type === 'ad_hoc' ? expenseForm.supplier_id : '';
+    const supplier = supplierId ? suppliers.find((s) => s.id === supplierId) : undefined;
+    const linkedBefore = existingEditingExpense?.supplier_id || '';
 
     const payload: Omit<Expense, 'id' | 'created_at' | 'clinic_id' | 'category'> = {
       expense_date: expenseForm.expense_date,
       amount,
       expense_type: expenseForm.expense_type,
       category_id: expenseForm.category_id === 'none' ? null : expenseForm.category_id,
-      vendor_name: expenseForm.vendor_name.trim() || null,
+      vendor_name: supplier?.name || expenseForm.vendor_name.trim() || null,
       payment_method: expenseForm.payment_method,
       description,
       notes: expenseForm.notes.trim() || null,
       is_recurring: expenseForm.expense_type === 'recurring',
       recurring_expense_id: existingEditingExpense?.recurring_expense_id ?? null,
+      ...(supplierId ? { supplier_id: supplierId } : linkedBefore ? { supplier_id: null } : {}),
     };
 
     if (expenseDialogMode === 'create') {
@@ -418,13 +435,19 @@ export default function Utilities() {
       }
 
       const res = await createExpense(payload);
-      if (res.success) setIsExpenseDialogOpen(false);
+      if (res.success) {
+        setIsExpenseDialogOpen(false);
+        if (supplierId) void supplierAccounts.refresh();
+      }
       return;
     }
 
     if (expenseDialogMode === 'edit' && editingExpenseId) {
       const res = await updateExpense(editingExpenseId, payload);
-      if (res.success) setIsExpenseDialogOpen(false);
+      if (res.success) {
+        setIsExpenseDialogOpen(false);
+        if (supplierId || linkedBefore) void supplierAccounts.refresh();
+      }
     }
   };
 
@@ -588,8 +611,18 @@ export default function Utilities() {
                       ) : (
                         adHocExpenses.map((expense) => (
                           <TableRow key={expense.id}>
-                            <TableCell>{new Date(expense.expense_date).toLocaleDateString()}</TableCell>
-                            <TableCell>{expense.description}</TableCell>
+                            <TableCell className="whitespace-nowrap">{formatDay(expense.expense_date, { year: true })}</TableCell>
+                            <TableCell>
+                              {expense.description}
+                              {expense.supplier_id && (
+                                <span className="block text-xs text-muted-foreground">
+                                  Paid to{' '}
+                                  <Link to={`/suppliers/${expense.supplier_id}`} className="font-medium text-primary hover:underline">
+                                    {expense.vendor_name || 'supplier'}
+                                  </Link>
+                                </span>
+                              )}
+                            </TableCell>
                             <TableCell>{expense.category?.name || '-'}</TableCell>
                             <TableCell className="text-right">Rs. {expense.amount.toLocaleString()}</TableCell>
                             <TableCell>
@@ -703,7 +736,7 @@ export default function Utilities() {
                               </p>
                               {item.latestExpense && (
                                 <div className="text-xs text-muted-foreground space-y-0.5">
-                                  <p>Paid on: {new Date(item.latestExpense.expense_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
+                                  <p>Paid on: {formatDay(item.latestExpense.expense_date, { year: false })}</p>
                                   {item.latestExpense.vendor_name && (
                                     <p>Vendor: {item.latestExpense.vendor_name}</p>
                                   )}
@@ -757,7 +790,7 @@ export default function Utilities() {
                         <TableBody>
                           {expenses.filter((e) => e.expense_type === 'recurring').map((e) => (
                             <TableRow key={e.id}>
-                              <TableCell className="whitespace-nowrap">{e.expense_date}</TableCell>
+                              <TableCell className="whitespace-nowrap">{formatDay(e.expense_date, { year: true })}</TableCell>
                               <TableCell className="max-w-[420px] truncate" title={e.description}>
                                 {e.description}
                               </TableCell>
@@ -1057,6 +1090,47 @@ export default function Utilities() {
                   </p>
                 )}
               </div>
+              {supplierAccountsOn && expenseForm.expense_type === 'ad_hoc' && (suppliers.length > 0 || !!expenseForm.supplier_id) && (
+                <div className="sm:col-span-2">
+                  <Label htmlFor="expense-supplier">Supplier</Label>
+                  <Select
+                    value={expenseForm.supplier_id || 'none'}
+                    onValueChange={(v) => {
+                      if (!v) return;
+                      setExpenseForm((p) => ({ ...p, supplier_id: v === 'none' ? '' : v }));
+                      setExpenseErrors((p) => ({ ...p, vendor: undefined }));
+                    }}
+                  >
+                    <SelectTrigger id="expense-supplier">
+                      <SelectValue>
+                        {expenseForm.supplier_id
+                          ? suppliers.find((s) => s.id === expenseForm.supplier_id)?.name || expenseForm.vendor_name || 'Supplier'
+                          : 'Not a supplier payment'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Not a supplier payment</SelectItem>
+                      {suppliers
+                        .filter((s) => s.is_active || s.id === expenseForm.supplier_id)
+                        .map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {(() => {
+                      if (!expenseForm.supplier_id) return 'Paying a supplier? Choose them, and it counts against what you owe them.';
+                      const owed = supplierAccounts.totalsFor(expenseForm.supplier_id)?.balance ?? 0;
+                      if (expenseDialogMode === 'edit') return 'It shows on their account as a payment.';
+                      if (owed > 0.004) return `You owe them ${formatMoney(owed)} now. This payment counts against it.`;
+                      return 'You owe them nothing now, so this shows on their account as an advance.';
+                    })()}
+                  </p>
+                </div>
+              )}
+              {!(expenseForm.expense_type === 'ad_hoc' && expenseForm.supplier_id) && (
               <div className="sm:col-span-2">
                 <Label htmlFor="expense-vendor">Vendor / Paid To</Label>
                 <Input
@@ -1076,6 +1150,7 @@ export default function Utilities() {
                   </p>
                 )}
               </div>
+              )}
             </div>
 
             <DialogFooter className="mt-4">

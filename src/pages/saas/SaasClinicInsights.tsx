@@ -11,7 +11,7 @@ import { useTenant } from '@/contexts/TenantContext';
 
 
 type Kpi = {
-  customers: number | null;
+  patients: number | null;
   invoices: number | null;
   users: number | null;
   outstanding: number | null;
@@ -65,7 +65,7 @@ function SaasClinicInsights() {
 
   const [clinic, setClinic] = useState<ClinicRow | null>(null);
   const [kpi, setKpi] = useState<Kpi>({
-    customers: null,
+    patients: null,
     invoices: null,
     users: null,
     outstanding: null,
@@ -98,7 +98,7 @@ function SaasClinicInsights() {
       setIsLoading(true);
       const nextWarnings: string[] = [];
 
-      const [clinicRes, customersRes, invoicesRes, usersRes, revenueRes, outstandingRes, recentInvoicesRes, topCustomersRes] =
+      const [clinicRes, patientsRes, invoicesRes, usersRes, revenueRes, outstandingRes, recentInvoicesRes, topCustomersRes] =
         await Promise.all([
           supabase.from('clinics').select('id, name, slug').eq('id', clinicId).single(),
           supabase.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId),
@@ -125,13 +125,13 @@ function SaasClinicInsights() {
         nextWarnings.push('Clinic details');
       }
 
-      if (customersRes.error) nextWarnings.push('Patients count');
+      if (patientsRes.error) nextWarnings.push('Patients count');
       if (invoicesRes.error) nextWarnings.push('Invoices count');
       if (usersRes.error) nextWarnings.push('Staff count');
       if (revenueRes.error) nextWarnings.push('Revenue');
       if (outstandingRes.error) nextWarnings.push('Outstanding');
 
-      const customers = customersRes.error ? null : customersRes.count ?? 0;
+      const patients = patientsRes.error ? null : patientsRes.count ?? 0;
       const invoices = invoicesRes.error ? null : invoicesRes.count ?? 0;
       const users = usersRes.error ? null : usersRes.count ?? 0;
       const monthRevenue = revenueRes.error
@@ -183,7 +183,7 @@ function SaasClinicInsights() {
       if (cancelled) return;
 
       setClinic(clinicRes.error ? null : ((clinicRes.data as any) || null));
-      setKpi({ customers, invoices, users, outstanding, monthRevenue });
+      setKpi({ patients, invoices, users, outstanding, monthRevenue });
       setRecentInvoices(nextRecentInvoices);
       setTopCustomers(nextTopCustomers);
       setStaff(nextStaff);
@@ -222,7 +222,7 @@ function SaasClinicInsights() {
               <CardTitle className="text-sm font-medium text-muted-foreground">Patients</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{kpi.customers ?? '—'}</div>
+              <div className="text-2xl font-bold">{kpi.patients ?? '—'}</div>
             </CardContent>
           </Card>
 

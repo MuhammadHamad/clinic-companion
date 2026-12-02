@@ -8,6 +8,7 @@ import { SupplierFormDialog } from '@/components/suppliers/SupplierFormDialog';
 import { useToast } from '@/hooks';
 import { SUPPLIER_TYPE_LABEL, useSuppliers } from '@/hooks/api/useSuppliers';
 import { useSupplierActivity } from '@/hooks/api/useSupplierActivity';
+import { useSupplierAccountTotals } from '@/hooks/api/useSupplierAccounts';
 import { formatDay, formatMoney } from '@/lib/format';
 import { toWhatsAppNumber } from '@/lib/phone';
 import { cn } from '@/lib/utils';
@@ -28,16 +29,22 @@ export default function Suppliers() {
   const { toast } = useToast();
   const { suppliers, isLoading, loadError, createSupplier, importFromItems } = useSuppliers();
   const { summaryFor, unlinkedTypedCount, fetchActivity } = useSupplierActivity();
+  const accounts = useSupplierAccountTotals();
+  const { totalsFor } = accounts;
+  const accountsOn = accounts.available === true;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [owedOnly, setOwedOnly] = useState(false);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const digits = q.replace(/\D/g, '');
-    return suppliers.filter((s) => {
+    const owedBy = (id: string) => totalsFor(id)?.balance ?? 0;
+    const list = suppliers.filter((s) => {
       if (filter !== 'all' && s.supplier_type !== filter) return false;
+      if (owedOnly && owedBy(s.id) <= 0.004) return false;
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -45,7 +52,9 @@ export default function Suppliers() {
         (digits.length >= 3 && (s.phone || '').replace(/\D/g, '').includes(digits))
       );
     });
-  }, [suppliers, query, filter]);
+    // Largest amount first when looking at who is owed money.
+    return owedOnly ? [...list].sort((a, b) => owedBy(b.id) - owedBy(a.id)) : list;
+  }, [suppliers, query, filter, owedOnly, totalsFor]);
 
   const runImport = async () => {
     if (isImporting) return;
@@ -95,6 +104,24 @@ export default function Suppliers() {
           )
         )}
 
+        {accountsOn && (accounts.totalOwed > 0.004 || owedOnly) && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-foreground">
+              {accounts.totalOwed > 0.004 ? (
+                <>
+                  You owe <strong className="font-semibold tabular-nums">{formatMoney(accounts.totalOwed)}</strong> to {accounts.owedCount}{' '}
+                  {accounts.owedCount === 1 ? 'supplier' : 'suppliers'}.
+                </>
+              ) : (
+                'You owe no supplier anything now.'
+              )}
+            </p>
+            <Button size="sm" variant="outline" aria-pressed={owedOnly} onClick={() => setOwedOnly((v) => !v)}>
+              {owedOnly ? 'Show all suppliers' : 'Show only them'}
+            </Button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[12rem] flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -139,7 +166,9 @@ export default function Suppliers() {
               <p className="text-sm text-muted-foreground">
                 {suppliers.length === 0
                   ? 'No suppliers yet. Add your dental depot, lab and service engineers.'
-                  : 'No supplier matches. Try another name, number or type.'}
+                  : owedOnly
+                    ? 'No supplier you owe money matches. Try another name or type.'
+                    : 'No supplier matches. Try another name, number or type.'}
               </p>
               {suppliers.length === 0 && (
                 <Button variant="outline" size="sm" onClick={() => setIsAddOpen(true)}>
@@ -152,31 +181,51 @@ export default function Suppliers() {
               {shown.map((s) => {
                 const summary = summaryFor(s.id);
                 const wa = toWhatsAppNumber(s.phone);
+                const totals = accountsOn ? totalsFor(s.id) : undefined;
+                const balance = totals?.balance ?? 0;
+                // A bill is a purchase too (a lab's crown has no stock-in), so the later of the two counts.
+                const lastBill = totals?.last_bill ?? null;
+                const lastBought =
+                  summary.lastPurchase && lastBill
+                    ? summary.lastPurchase.slice(0, 10) > lastBill.slice(0, 10)
+                      ? summary.lastPurchase
+                      : lastBill
+                    : summary.lastPurchase || lastBill;
                 return (
                   <li key={s.id} className={cn('flex items-center gap-3 px-4 py-3 sm:px-5', !s.is_active && 'opacity-60')}>
                     <button
                       type="button"
                       onClick={() => navigate(`/suppliers/${s.id}`)}
-                      className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <span className="flex flex-wrap items-center gap-x-2">
-                        <span className="truncate font-medium text-foreground">{s.name}</span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                          {SUPPLIER_TYPE_LABEL[s.supplier_type]}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2">
+                          <span className="truncate font-medium text-foreground">{s.name}</span>
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                            {SUPPLIER_TYPE_LABEL[s.supplier_type]}
+                          </span>
+                          {!s.is_active && <span className="text-xs text-muted-foreground">Not buying now</span>}
                         </span>
-                        {!s.is_active && <span className="text-xs text-muted-foreground">Not buying now</span>}
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                          {[
+                            summary.items.length > 0 && `${summary.items.length} ${summary.items.length === 1 ? 'item' : 'items'}`,
+                            summary.stockValue > 0 && `${formatMoney(summary.stockValue)} in stock`,
+                            lastBought && `last bought ${formatDay(lastBought)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') ||
+                            s.phone ||
+                            'No purchases recorded yet'}
+                        </span>
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {[
-                          summary.items.length > 0 && `${summary.items.length} ${summary.items.length === 1 ? 'item' : 'items'}`,
-                          summary.stockValue > 0 && `${formatMoney(summary.stockValue)} in stock`,
-                          summary.lastPurchase && `last bought ${formatDay(summary.lastPurchase)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') ||
-                          s.phone ||
-                          'No purchases recorded yet'}
-                      </span>
+                      {Math.abs(balance) > 0.004 && (
+                        <span className="shrink-0 text-right">
+                          <span className={cn('block text-sm font-semibold tabular-nums', balance > 0 ? 'text-foreground' : 'text-success')}>
+                            {formatMoney(Math.abs(balance))}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">{balance > 0 ? 'you owe' : 'advance'}</span>
+                        </span>
+                      )}
                     </button>
                     {s.phone && (
                       <a
