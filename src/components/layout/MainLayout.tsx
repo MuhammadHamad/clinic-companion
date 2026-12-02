@@ -22,6 +22,8 @@ export function MainLayout() {
       void import('@/pages/Invoices');
       void import('@/pages/Utilities');
       void import('@/pages/Inventory');
+      void import('@/pages/Suppliers');
+      void import('@/pages/SupplierDetail');
       void import('@/pages/Reports');
       void import('@/pages/Settings');
     };

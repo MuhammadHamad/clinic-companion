@@ -22,6 +22,8 @@ const PatientDetail = lazy(() => import("./pages/PatientDetail"));
 const Appointments = lazy(() => import("./pages/Appointments"));
 const Invoices = lazy(() => import("./pages/Invoices"));
 const Inventory = lazy(() => import("./pages/Inventory"));
+const Suppliers = lazy(() => import("./pages/Suppliers"));
+const SupplierDetail = lazy(() => import("./pages/SupplierDetail"));
 const Utilities = lazy(() => import("./pages/Utilities"));
 const Reports = lazy(() => import("./pages/Reports"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -100,6 +102,8 @@ const App = () => (
                   {/* Same role rules as the sidebar and useUserRole (canManageInvoices, canViewReports, canAccessSettings). */}
                   <Route path="/invoices" element={<RoleRoute allow={['admin', 'receptionist', 'dentist']}><Invoices /></RoleRoute>} />
                   <Route path="/inventory" element={<RoleRoute allow={['admin']}><Inventory /></RoleRoute>} />
+                  <Route path="/suppliers" element={<RoleRoute allow={['admin']}><Suppliers /></RoleRoute>} />
+                  <Route path="/suppliers/:supplierId" element={<RoleRoute allow={['admin']}><SupplierDetail /></RoleRoute>} />
                   <Route path="/utilities" element={<RoleRoute allow={['admin']}><Utilities /></RoleRoute>} />
                   <Route path="/reports" element={<RoleRoute allow={['admin', 'dentist']}><Reports /></RoleRoute>} />
                   {usersUiEnabled && <Route path="/users" element={<RoleRoute allow={['admin']}><Users /></RoleRoute>} />}

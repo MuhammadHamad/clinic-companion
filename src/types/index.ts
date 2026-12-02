@@ -172,12 +172,31 @@ export interface InventoryItem {
   current_quantity: number;
   minimum_threshold: number;
   unit_cost?: number;
+  /** The supplier record (phase 26). The typed name and phone below are kept in step with it. */
+  supplier_id?: string | null;
   supplier_name?: string;
   supplier_contact?: string;
   expiry_date?: string;
   status: InventoryStatus;
   created_at: string;
   category?: InventoryCategory;
+}
+
+export type SupplierType = 'depot' | 'lab' | 'equipment' | 'other';
+
+/** Someone the clinic buys from (database-migrations/phase26_suppliers.sql). */
+export interface Supplier {
+  id: string;
+  clinic_id: string;
+  name: string;
+  supplier_type: SupplierType;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface StockMovement {

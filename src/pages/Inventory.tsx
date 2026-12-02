@@ -84,6 +84,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTenant } from '@/contexts/TenantContext';
 import { format } from 'date-fns';
 import { inventoryItemSchema } from '@/lib/validation';
+import { SupplierFormDialog } from '@/components/suppliers/SupplierFormDialog';
+import { useSuppliers } from '@/hooks/api/useSuppliers';
 
 const statusColors: Record<InventoryStatus, string> = {
   in_stock: 'bg-success/10 text-success border-success/20',
@@ -146,7 +148,7 @@ export default function Inventory() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLockRef = useRef(false);
   // Problems with the item form, shown under each field.
-  type ItemField = 'name' | 'category' | 'quantity' | 'threshold' | 'cost' | 'supplier' | 'contact';
+  type ItemField = 'name' | 'category' | 'quantity' | 'threshold' | 'cost';
   const [itemErrors, setItemErrors] = useState<Partial<Record<ItemField, string>>>({});
   const clearItemError = (field: ItemField) => setItemErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
   // Problems with the stock movement form, and a guard so a double click cannot record it twice.
@@ -273,10 +275,14 @@ export default function Inventory() {
     current_quantity: 0,
     minimum_threshold: 0,
     unit_cost: 0,
+    supplier_id: null as string | null,
     supplier_name: '',
     supplier_contact: '',
     expiry_date: '',
   });
+  // Suppliers are records of their own (phase 26); the item form picks one.
+  const { suppliers: supplierRecords, createSupplier } = useSuppliers();
+  const [isNewSupplierOpen, setIsNewSupplierOpen] = useState(false);
 
   const [movementData, setMovementData] = useState({
     movement_type: '' as MovementType | '',
@@ -1050,6 +1056,7 @@ export default function Inventory() {
       current_quantity: 0,
       minimum_threshold: 0,
       unit_cost: 0,
+      supplier_id: null,
       supplier_name: '',
       supplier_contact: '',
       expiry_date: '',
@@ -1069,6 +1076,7 @@ export default function Inventory() {
       current_quantity: item.current_quantity,
       minimum_threshold: item.minimum_threshold,
       unit_cost: item.unit_cost || 0,
+      supplier_id: item.supplier_id ?? null,
       supplier_name: item.supplier_name || '',
       supplier_contact: item.supplier_contact || '',
       expiry_date: item.expiry_date || '',
@@ -1150,9 +1158,7 @@ export default function Inventory() {
     errors.threshold = countProblem(Number(formData.minimum_threshold));
     const cost = Number(formData.unit_cost || 0);
     errors.cost = !Number.isFinite(cost) ? 'Enter a number.' : cost < 0 ? 'The cost cannot be below zero.' : cost > 9_999_999 ? 'That cost is too large. Check it.' : undefined;
-    if (formData.supplier_name.trim().length > 100) errors.supplier = 'Keep the supplier name under 100 characters.';
-    if (formData.supplier_contact.trim().length > 30) errors.contact = 'Keep the contact under 30 characters.';
-    const firstProblem = (['name', 'category', 'quantity', 'threshold', 'cost', 'supplier', 'contact'] as const).find((k) => errors[k]);
+    const firstProblem = (['name', 'category', 'quantity', 'threshold', 'cost'] as const).find((k) => errors[k]);
     setItemErrors(errors);
     if (firstProblem) {
       window.setTimeout(() => document.getElementById(`item-${firstProblem}`)?.focus(), 0);
@@ -1873,43 +1879,57 @@ export default function Inventory() {
                   </p>
                 )}
               </div>
-              <div>
-                <label htmlFor="item-supplier" className="form-label">Supplier Name</label>
-                <Input
-                  id="item-supplier"
-                  aria-invalid={!!itemErrors.supplier}
-                  aria-describedby={itemErrors.supplier ? 'item-supplier-error' : undefined}
-                  className={itemErrors.supplier ? 'border-destructive' : undefined}
-                  value={formData.supplier_name}
-                  onChange={(e) => {
-                    setFormData({ ...formData, supplier_name: e.target.value });
-                    clearItemError('supplier');
+              <div className="col-span-2">
+                <label htmlFor="item-supplier" className="form-label">Supplier</label>
+                <Select
+                  value={formData.supplier_id || 'none'}
+                  onValueChange={(v) => {
+                    // The dropdown can report an empty value while a just-added supplier is not in its list yet; that is not a choice.
+                    if (!v) return;
+                    if (v === '__new_supplier__') {
+                      setIsNewSupplierOpen(true);
+                      return;
+                    }
+                    if (v === 'none') {
+                      setFormData({ ...formData, supplier_id: null, supplier_name: '', supplier_contact: '' });
+                      return;
+                    }
+                    const chosen = supplierRecords.find((x) => x.id === v);
+                    setFormData({ ...formData, supplier_id: v, supplier_name: chosen?.name || '', supplier_contact: chosen?.phone || '' });
                   }}
-                  placeholder="Supplier name"
-                />
-                {itemErrors.supplier && (
-                  <p id="item-supplier-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
-                    {itemErrors.supplier}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label htmlFor="item-contact" className="form-label">Supplier Contact</label>
-                <Input
-                  id="item-contact"
-                  aria-invalid={!!itemErrors.contact}
-                  aria-describedby={itemErrors.contact ? 'item-contact-error' : undefined}
-                  className={itemErrors.contact ? 'border-destructive' : undefined}
-                  value={formData.supplier_contact}
-                  onChange={(e) => {
-                    setFormData({ ...formData, supplier_contact: e.target.value });
-                    clearItemError('contact');
-                  }}
-                  placeholder="Phone number"
-                />
-                {itemErrors.contact && (
-                  <p id="item-contact-error" role="alert" className="mt-1 text-sm font-medium text-destructive">
-                    {itemErrors.contact}
+                >
+                  <SelectTrigger id="item-supplier">
+                    {/* Shown from the form itself, so a supplier added a moment ago shows at once. */}
+                    <SelectValue placeholder="No supplier">
+                      {(() => {
+                        const chosen = supplierRecords.find((x) => x.id === formData.supplier_id);
+                        return chosen ? `${chosen.name}${chosen.phone ? ` · ${chosen.phone}` : ''}` : 'No supplier';
+                      })()}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No supplier</SelectItem>
+                    {supplierRecords
+                      .filter((x) => x.is_active || x.id === formData.supplier_id)
+                      .map((x) => (
+                        <SelectItem key={x.id} value={x.id}>
+                          {x.name}
+                          {x.phone ? ` · ${x.phone}` : ''}
+                        </SelectItem>
+                      ))}
+                    <div className="my-1 h-px bg-border" role="separator" />
+                    <SelectItem value="__new_supplier__" className="text-primary focus:text-primary">
+                      <span className="flex items-center gap-2">
+                        <Plus className="h-4 w-4" />
+                        <span className="font-medium">Add a new supplier…</span>
+                      </span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                {!formData.supplier_id && (formData.supplier_name || formData.supplier_contact) && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Typed before: {[formData.supplier_name, formData.supplier_contact].filter(Boolean).join(' · ')}. Pick the supplier from the list to link
+                    it, or add them.
                   </p>
                 )}
               </div>
@@ -1934,6 +1954,14 @@ export default function Inventory() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <SupplierFormDialog
+        open={isNewSupplierOpen}
+        onOpenChange={setIsNewSupplierOpen}
+        initialName={formData.supplier_id ? '' : formData.supplier_name}
+        onSave={createSupplier}
+        onSaved={(added) => setFormData((prev) => ({ ...prev, supplier_id: added.id, supplier_name: added.name, supplier_contact: added.phone || '' }))}
+      />
 
       {/* Stock Movement Dialog */}
       <Dialog open={isMovementOpen} onOpenChange={setIsMovementOpen}>

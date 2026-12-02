@@ -12,6 +12,7 @@ import {
   Package,
   Search,
   Settings,
+  Truck,
   UserCog,
   Users,
   Wallet,
@@ -70,6 +71,7 @@ const sections: NavSection[] = [
     label: 'Clinic',
     items: [
       { name: 'Inventory', href: '/inventory', icon: Package, allowedRoles: ['admin'] },
+      { name: 'Suppliers', href: '/suppliers', icon: Truck, allowedRoles: ['admin'] },
       { name: 'Reports', href: '/reports', icon: BarChart3, allowedRoles: ['admin', 'dentist'] },
       ...(usersUiEnabled ? [{ name: 'Users', href: '/users', icon: UserCog, allowedRoles: ['admin'] } as NavItem] : []),
       { name: 'Settings', href: '/settings', icon: Settings, allowedRoles: ['admin'] },
