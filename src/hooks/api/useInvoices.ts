@@ -328,6 +328,54 @@ export function useInvoices(options?: UseInvoicesOptions) {
     }
   };
 
+  /**
+   * One payment spread over several of a patient's invoices, saved all-or-nothing by the database
+   * function record_split_payment (database-migrations/phase25_split_payment.sql). Each part goes
+   * through the same checks as a single payment. requestId is made once per opening of the payment
+   * panel, so a retry after a dropped connection cannot pay twice.
+   */
+  const recordSplitPayment = async (
+    patientId: string,
+    paymentData: {
+      parts: { invoiceId: string; amount: number }[];
+      payment_method: PaymentMethod;
+      reference_number?: string;
+      notes?: string;
+      requestId?: string;
+    },
+  ): Promise<{ success: boolean; error?: string; alreadySaved?: boolean }> => {
+    try {
+      if (!activeClinicId) {
+        return { success: false, error: 'No active clinic selected' };
+      }
+      const { error } = await supabase.rpc('record_split_payment', {
+        p_patient_id: patientId,
+        // Sent as text with two decimals: the database refuses amounts with more.
+        p_allocations: paymentData.parts.map((part) => ({ invoice_id: part.invoiceId, amount: part.amount.toFixed(2) })),
+        p_payment_date: formatLocalDate(new Date()),
+        p_payment_method: paymentData.payment_method,
+        p_reference_number: paymentData.reference_number || null,
+        p_notes: paymentData.notes || null,
+        p_request_id: paymentData.requestId || null,
+      });
+      // 23505: this same payment was saved by an earlier attempt, which is the result we want.
+      const alreadySaved = error?.code === '23505';
+      if (error && !alreadySaved) {
+        // The function is not on this database yet.
+        if (error.code === 'PGRST202' || /record_split_payment/.test(error.message || '')) {
+          return { success: false, error: 'Spreading a payment over invoices is not switched on yet. Pay one invoice at a time for now.' };
+        }
+        throw error;
+      }
+      void fetchInvoices();
+      queryClient.invalidateQueries({ queryKey: ['dashboard', activeClinicId] });
+      return { success: true, alreadySaved };
+    } catch (error: any) {
+      logger.error('Error recording split payment:', error);
+      return { success: false, error: error.message };
+    }
+  };
+
   const updateInvoiceDiscount = async (invoiceId: string, discountAmount: number) => {
     try {
       const safeDiscount = Math.max(0, Number.isFinite(discountAmount) ? discountAmount : 0);
@@ -387,6 +435,7 @@ export function useInvoices(options?: UseInvoicesOptions) {
     fetchInvoiceById,
     createInvoice,
     recordPayment,
+    recordSplitPayment,
     updateInvoiceDiscount,
     deleteInvoice,
   };

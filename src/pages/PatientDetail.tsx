@@ -23,6 +23,10 @@ import { useQuickActions } from '@/components/quick-actions/context';
 import { patientSchema } from '@/lib/validation';
 import type { Invoice, Patient } from '@/types';
 
+// Spreading one payment over several invoices needs database-migrations/phase25_split_payment.sql.
+// On in local development; the live build turns it on with VITE_ENABLE_SPLIT_PAYMENTS=true once that is applied.
+const splitPaymentsEnabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_SPLIT_PAYMENTS === 'true';
+
 const TABS = ['overview', 'appointments', 'billing', 'details'] as const;
 type TabKey = (typeof TABS)[number];
 
@@ -60,7 +64,7 @@ export default function PatientDetail() {
   const quick = useQuickActions();
   const [searchParams, setSearchParams] = useSearchParams();
   const { record, summary, isLoading, notFound, error, refresh } = usePatientRecord(patientId);
-  const { createInvoice, recordPayment, updateInvoiceDiscount } = useInvoices({
+  const { createInvoice, recordPayment, recordSplitPayment, updateInvoiceDiscount } = useInvoices({
     autoFetch: false,
   });
   const { updatePatient, archivePatient, restorePatient } = usePatients({
@@ -372,6 +376,7 @@ export default function PatientDetail() {
         unpaidInvoices={summary.unpaidInvoices}
         initialInvoiceId={payment.invoiceId}
         recordPayment={recordPayment}
+        recordSplitPayment={splitPaymentsEnabled ? recordSplitPayment : undefined}
         onSaved={refresh}
       />
 
