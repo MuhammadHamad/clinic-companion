@@ -318,6 +318,29 @@ export function useAppointments() {
     }
   };
 
+  /** Removes an appointment for good. Nothing else points at an appointment, so no other record changes. */
+  const deleteAppointment = async (id: string) => {
+    try {
+      // Asking for the deleted row back shows whether anything was removed: a row this user may not delete
+      // comes back as an empty list, not as an error.
+      const { data, error } = await supabase.from('appointments').delete().eq('id', id).select('id');
+      if (error) throw error;
+      if (!data?.length) {
+        // Most likely deleted on another screen: reload, so the schedule shows what is really there.
+        void fetchAppointments();
+        return { success: false, error: 'This appointment was not found. It may have been deleted already.' };
+      }
+      setAppointments((prev) => prev.filter((a) => a.id !== id));
+      void fetchAppointments();
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['patient-record'] });
+      return { success: true };
+    } catch (error: unknown) {
+      logger.error('Error deleting appointment:', error);
+      return { success: false, error: (error as { message?: string } | null)?.message || 'The appointment could not be deleted.' };
+    }
+  };
+
   useEffect(() => {
     fetchAppointments();
   }, [fetchAppointments]);
@@ -331,5 +354,6 @@ export function useAppointments() {
     createAppointment,
     updateAppointmentStatus,
     rescheduleAppointment,
+    deleteAppointment,
   };
 }

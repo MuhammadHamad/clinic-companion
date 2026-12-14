@@ -22,7 +22,8 @@ const DEFAULT_START = 8;
 const DEFAULT_END = 22;
 
 export default function Appointments() {
-  const { appointments, isLoading, isRefreshing, createAppointment, updateAppointmentStatus, rescheduleAppointment } = useAppointments();
+  const { appointments, isLoading, isRefreshing, createAppointment, updateAppointmentStatus, rescheduleAppointment, deleteAppointment } =
+    useAppointments();
   const { patients, createPatient } = usePatients();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -281,6 +282,7 @@ export default function Appointments() {
           if (result.success) setAnchor(fromIsoDay(next.appointment_date));
           return result;
         }}
+        onDelete={deleteAppointment}
       />
     </div>
   );

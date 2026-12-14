@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 // The chart library is large: Today shows everything else first.
 const TakingsChart = lazy(() => import('@/components/dashboard/TakingsChart'));
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CalendarPlus, ChevronRight, RefreshCw, UserPlus } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CalendarPlus, ChevronRight, RefreshCw, UserPlus } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -99,12 +99,11 @@ export default function Dashboard() {
   const toCome = stats.today.appointments_scheduled;
   const methods = Object.entries(todayByMethod).filter(([, amount]) => amount > 0);
 
-  // Up to six visits fit the card as they are. A busier day scrolls inside it: the list stops at 26rem on narrow
-  // screens, and on wide screens the card is at least that tall and matches the column beside it.
-  const busyDay = todayAppointments.length > 6;
+  // Today's schedule keeps one size whatever the day holds: 26rem on every screen, with the cards beside it matching
+  // on wide screens. Visits that do not fit scroll inside it.
 
-  // A busy day starts at the next visit, with the one before it still in view. Half of the row above that stays
-  // as a cut edge, so the list reads as scrollable where scrollbars are hidden (phones).
+  // A list that scrolls starts at the next visit, with the one before it still in view. Half of the row above that
+  // stays as a cut edge, so the list reads as scrollable where scrollbars are hidden (phones).
   const scheduleRef = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const list = scheduleRef.current;
@@ -112,7 +111,7 @@ export default function Dashboard() {
     if (!list || !row) return;
     const anchor = (row.previousElementSibling as HTMLElement | null) ?? row;
     list.scrollTop = Math.max(0, anchor.offsetTop - anchor.offsetHeight / 2);
-  }, [nextId, isLoading, busyDay]);
+  }, [nextId, isLoading, todayAppointments.length]);
 
   const actions = (
     <>
@@ -147,9 +146,9 @@ export default function Dashboard() {
               <Skeleton key={i} className="h-24 rounded-xl" />
             ))}
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Skeleton className="h-80 rounded-xl lg:col-span-2" />
-            <Skeleton className="h-80 rounded-xl" />
+          <div className="grid gap-4 lg:grid-cols-3 lg:grid-rows-[26rem]">
+            <Skeleton className="h-[26rem] rounded-xl lg:col-span-2" />
+            <Skeleton className="h-72 rounded-xl lg:h-auto" />
           </div>
         </div>
       </div>
@@ -204,9 +203,9 @@ export default function Dashboard() {
           <Tile label="New patients today" value={String(stats.today.new_patients)} detail="Registered today" to="/patients" />
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          {/* 29rem = the 26rem list plus the card's title. */}
-          <section className={cn(cardClass, 'flex flex-col lg:col-span-2', busyDay && 'lg:min-h-[29rem]')} aria-labelledby="today-schedule">
+        {/* A fixed row on wide screens, so the schedule and the cards beside it always end on the same line. */}
+        <div className="grid gap-4 lg:grid-cols-3 lg:grid-rows-[26rem]">
+          <section className={cn(cardClass, 'flex h-[26rem] flex-col lg:col-span-2')} aria-labelledby="today-schedule">
             <SectionTitle
               action={
                 <Link to="/appointments" className="inline-flex items-center text-sm font-medium text-primary hover:underline">
@@ -218,32 +217,28 @@ export default function Dashboard() {
               <span id="today-schedule">Today's schedule</span>
             </SectionTitle>
             {todayAppointments.length === 0 ? (
-              <div className="px-4 pb-6 pt-3 sm:px-5">
-                <p className="text-sm text-muted-foreground">No appointments today.</p>
+              <div className="flex flex-1 flex-col items-center justify-center px-4 pb-6 text-center sm:px-5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                  <CalendarDays className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                </span>
+                <p className="mt-3 text-sm text-muted-foreground">No appointments today.</p>
                 <Button variant="outline" size="sm" className="mt-3" onClick={() => quick.bookAppointment()}>
                   <CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />
                   Book one
                 </Button>
               </div>
             ) : (
-              <div className="relative mt-2 min-h-0 flex-1">
-                <ul
-                  ref={scheduleRef}
-                  className={cn(
-                    'relative max-h-[26rem] divide-y divide-border overflow-y-auto rounded-b-xl pb-1',
-                    busyDay && 'lg:absolute lg:inset-0 lg:max-h-none',
-                  )}
-                >
-                  {todayAppointments.map((appointment) => (
-                    <ScheduleRow key={appointment.id} appointment={appointment} isNext={appointment.id === nextId} />
-                  ))}
-                </ul>
-              </div>
+              <ul ref={scheduleRef} className="relative mt-2 min-h-0 flex-1 divide-y divide-border overflow-y-auto rounded-b-xl pb-1">
+                {todayAppointments.map((appointment) => (
+                  <ScheduleRow key={appointment.id} appointment={appointment} isNext={appointment.id === nextId} />
+                ))}
+              </ul>
             )}
           </section>
 
-          <div className="space-y-4">
-            <section className={cardClass} aria-labelledby="money-owed">
+          <div className="flex flex-col gap-4 lg:min-h-0">
+            {/* On wide screens this card takes the height the row leaves; its list scrolls when it needs more. */}
+            <section className={cn(cardClass, 'flex flex-col lg:min-h-0 lg:flex-1')} aria-labelledby="money-owed">
               <SectionTitle
                 action={
                   canManageInvoices ? (
@@ -259,7 +254,7 @@ export default function Dashboard() {
               {unpaidInvoices.length === 0 ? (
                 <p className="px-4 pb-5 pt-2 text-sm text-muted-foreground sm:px-5">Nothing owed. Every invoice is paid.</p>
               ) : (
-                <ul className="mt-2 divide-y divide-border pb-1">
+                <ul className="mt-2 divide-y divide-border pb-1 lg:min-h-0 lg:overflow-y-auto">
                   {unpaidInvoices.map((inv) => (
                     <li key={inv.id}>
                       <Link
@@ -278,10 +273,10 @@ export default function Dashboard() {
                   ))}
                 </ul>
               )}
-              <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground sm:px-5">Oldest first.</p>
+              <p className="mt-auto border-t border-border px-4 py-2.5 text-xs text-muted-foreground sm:px-5">Oldest first.</p>
             </section>
 
-            <section className={cardClass} aria-labelledby="collected-today">
+            <section className={cn(cardClass, 'shrink-0')} aria-labelledby="collected-today">
               <SectionTitle>
                 <span id="collected-today">Collected today</span>
               </SectionTitle>

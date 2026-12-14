@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, Check, CheckCheck, Loader2, MessageCircle, Undo2, UserX, X } from 'lucide-react';
+import { CalendarClock, Check, CheckCheck, Loader2, MessageCircle, Trash2, Undo2, UserX, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +23,7 @@ interface AppointmentSheetProps {
   patientName: (appointment: Appointment) => string;
   onStatus: (id: string, status: AppointmentStatus) => Promise<Result>;
   onReschedule: (id: string, next: { appointment_date: string; start_time: string; end_time: string }) => Promise<Result>;
+  onDelete: (id: string) => Promise<Result>;
 }
 
 const DONE_WORD: Partial<Record<AppointmentStatus, string>> = {
@@ -34,12 +35,13 @@ const DONE_WORD: Partial<Record<AppointmentStatus, string>> = {
 };
 
 /** One appointment: its details and everything that can be done with it, in a side panel. */
-export function AppointmentSheet({ appointment, patient, onOpenChange, appointments, patientName, onStatus, onReschedule }: AppointmentSheetProps) {
+export function AppointmentSheet({ appointment, patient, onOpenChange, appointments, patientName, onStatus, onReschedule, onDelete }: AppointmentSheetProps) {
   const { toast } = useToast();
   const ids = useId();
   const busyRef = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  // Cancel and delete each ask once more before they act, in place of their buttons.
+  const [confirm, setConfirm] = useState<'cancel' | 'delete' | null>(null);
   const [moving, setMoving] = useState(false);
   const [moveDay, setMoveDay] = useState('');
   const [moveTime, setMoveTime] = useState('');
@@ -49,7 +51,7 @@ export function AppointmentSheet({ appointment, patient, onOpenChange, appointme
   const open = !!appointment;
   useEffect(() => {
     if (!appointment) return;
-    setConfirmCancel(false);
+    setConfirm(null);
     setMoving(false);
     setMoveDay(appointment.appointment_date);
     setMoveTime('');
@@ -103,7 +105,7 @@ export function AppointmentSheet({ appointment, patient, onOpenChange, appointme
     const result = await onStatus(appointment.id, status);
     busyRef.current = false;
     setBusy(null);
-    setConfirmCancel(false);
+    setConfirm(null);
     if (!result.success) {
       toast({
         title: 'Could not update the appointment',
@@ -136,6 +138,25 @@ export function AppointmentSheet({ appointment, patient, onOpenChange, appointme
       return;
     }
     toast({ title: 'Appointment moved', description: `${name}, ${formatDay(moveDay, { weekday: true })} at ${formatTime(moveTime)}` });
+    onOpenChange(false);
+  };
+
+  const remove = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy('delete');
+    const result = await onDelete(appointment.id);
+    busyRef.current = false;
+    setBusy(null);
+    if (!result.success) {
+      toast({
+        title: 'Could not delete the appointment',
+        description: result.error || 'Check your connection and try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    toast({ title: 'Appointment deleted', description: `${name}, ${formatDay(appointment.appointment_date)} at ${formatTime(appointment.start_time)}` });
     onOpenChange(false);
   };
 
@@ -332,35 +353,6 @@ export function AppointmentSheet({ appointment, patient, onOpenChange, appointme
             </form>
           )}
 
-          {isOpenStatus && (
-            <div className="border-t border-border pt-4">
-              {confirmCancel ? (
-                <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-                  <p className="text-sm text-foreground">Cancel this appointment? Its time becomes free for others.</p>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setConfirmCancel(false)} disabled={!!busy} autoFocus>
-                      Keep it
-                    </Button>
-                    <Button variant="destructive" size="sm" onClick={() => setStatus('cancelled')} disabled={!!busy}>
-                      {busy === 'cancelled' && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
-                      Cancel appointment
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button
-                  variant="ghost"
-                  className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => setConfirmCancel(true)}
-                  disabled={!!busy}
-                >
-                  <X className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Cancel appointment
-                </Button>
-              )}
-            </div>
-          )}
-
           {!isOpenStatus && (
             <div className="space-y-2">
               <Button variant="outline" className="w-full" onClick={() => setStatus('scheduled')} disabled={!!busy}>
@@ -374,6 +366,64 @@ export function AppointmentSheet({ appointment, patient, onOpenChange, appointme
               <p className="text-xs text-muted-foreground">For a status chosen by mistake.</p>
             </div>
           )}
+
+          <div className="space-y-1 border-t border-border pt-4">
+            {confirm === 'cancel' ? (
+              <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                <p className="text-sm text-foreground">Cancel this appointment? Its time becomes free for others.</p>
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setConfirm(null)} disabled={!!busy} autoFocus>
+                    Keep it
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={() => setStatus('cancelled')} disabled={!!busy}>
+                    {busy === 'cancelled' && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                    Cancel appointment
+                  </Button>
+                </div>
+              </div>
+            ) : confirm === 'delete' ? (
+              <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                <p className="text-sm text-foreground">
+                  Delete this appointment for good? It goes from the schedule and from the patient's page, and cannot be brought back.
+                  {isOpenStatus && ' To keep a record that the visit was called off, cancel it instead.'}
+                </p>
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setConfirm(null)} disabled={!!busy} autoFocus>
+                    Keep it
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={remove} disabled={!!busy}>
+                    {busy === 'delete' && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                    Delete appointment
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {isOpenStatus && (
+                  <Button
+                    variant="ghost"
+                    className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => setConfirm('cancel')}
+                    disabled={!!busy}
+                  >
+                    <X className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Cancel appointment
+                  </Button>
+                )}
+                {/* Rarer than cancelling (a booking made by mistake), so it is the quieter of the two. */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setConfirm('delete')}
+                  disabled={!!busy}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Delete appointment
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </SheetContent>
     </Sheet>
