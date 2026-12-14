@@ -216,7 +216,9 @@ export function BookingSheet({
         <form ref={formRef} onSubmit={submit} noValidate className="mt-6 space-y-5">
           <div className="space-y-1.5">
             <Label htmlFor={`${ids}-patient`}>Patient</Label>
-            <Popover open={isPickerOpen} onOpenChange={setIsPickerOpen}>
+            {/* modal: the side panel blocks wheel and touch scrolling outside itself, and this list opens outside it.
+                A modal popover takes over the scroll lock, so the patient list scrolls. */}
+            <Popover modal open={isPickerOpen} onOpenChange={setIsPickerOpen}>
               <PopoverTrigger asChild>
                 <Button
                   id={`${ids}-patient`}

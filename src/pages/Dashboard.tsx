@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 
 // The chart library is large: Today shows everything else first.
 const TakingsChart = lazy(() => import('@/components/dashboard/TakingsChart'));
@@ -59,7 +59,7 @@ function SectionTitle({ children, action }: { children: React.ReactNode; action?
 function ScheduleRow({ appointment, isNext }: { appointment: Appointment; isNext: boolean }) {
   const name = appointment.patient ? `${appointment.patient.first_name} ${appointment.patient.last_name}`.trim() : 'Unknown patient';
   return (
-    <li className={cn('flex items-center gap-3 px-4 py-3 sm:px-5', isNext && 'bg-primary/5')}>
+    <li data-appointment-id={appointment.id} className={cn('flex items-center gap-3 px-4 py-3 sm:px-5', isNext && 'bg-primary/5')}>
       <div className="w-[4.5rem] shrink-0 text-sm">
         <div className="font-semibold text-foreground">{formatTime(appointment.start_time)}</div>
         <div className="text-xs text-muted-foreground">{formatTime(appointment.end_time)}</div>
@@ -98,6 +98,21 @@ export default function Dashboard() {
   const done = stats.today.appointments_completed;
   const toCome = stats.today.appointments_scheduled;
   const methods = Object.entries(todayByMethod).filter(([, amount]) => amount > 0);
+
+  // Up to six visits fit the card as they are. A busier day scrolls inside it: the list stops at 26rem on narrow
+  // screens, and on wide screens the card is at least that tall and matches the column beside it.
+  const busyDay = todayAppointments.length > 6;
+
+  // A busy day starts at the next visit, with the one before it still in view. Half of the row above that stays
+  // as a cut edge, so the list reads as scrollable where scrollbars are hidden (phones).
+  const scheduleRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const list = scheduleRef.current;
+    const row = nextId ? list?.querySelector<HTMLElement>(`[data-appointment-id="${nextId}"]`) : null;
+    if (!list || !row) return;
+    const anchor = (row.previousElementSibling as HTMLElement | null) ?? row;
+    list.scrollTop = Math.max(0, anchor.offsetTop - anchor.offsetHeight / 2);
+  }, [nextId, isLoading, busyDay]);
 
   const actions = (
     <>
@@ -190,7 +205,8 @@ export default function Dashboard() {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
-          <section className={cn(cardClass, 'lg:col-span-2')} aria-labelledby="today-schedule">
+          {/* 29rem = the 26rem list plus the card's title. */}
+          <section className={cn(cardClass, 'flex flex-col lg:col-span-2', busyDay && 'lg:min-h-[29rem]')} aria-labelledby="today-schedule">
             <SectionTitle
               action={
                 <Link to="/appointments" className="inline-flex items-center text-sm font-medium text-primary hover:underline">
@@ -210,11 +226,19 @@ export default function Dashboard() {
                 </Button>
               </div>
             ) : (
-              <ul className="mt-2 divide-y divide-border pb-1">
-                {todayAppointments.map((appointment) => (
-                  <ScheduleRow key={appointment.id} appointment={appointment} isNext={appointment.id === nextId} />
-                ))}
-              </ul>
+              <div className="relative mt-2 min-h-0 flex-1">
+                <ul
+                  ref={scheduleRef}
+                  className={cn(
+                    'relative max-h-[26rem] divide-y divide-border overflow-y-auto rounded-b-xl pb-1',
+                    busyDay && 'lg:absolute lg:inset-0 lg:max-h-none',
+                  )}
+                >
+                  {todayAppointments.map((appointment) => (
+                    <ScheduleRow key={appointment.id} appointment={appointment} isNext={appointment.id === nextId} />
+                  ))}
+                </ul>
+              </div>
             )}
           </section>
 
