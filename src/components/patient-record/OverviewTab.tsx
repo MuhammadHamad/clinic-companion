@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { CalendarCheck, CalendarX, CheckCircle2, FileText, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDay, formatMoney, formatTime } from '@/lib/format';
+import { medicalAlerts } from '@/lib/medical';
 import { TERMS } from '@/lib/terms';
 import type { PatientRecord, PatientRecordSummary } from '@/hooks/api/usePatientRecord';
 import type { Invoice } from '@/types';
@@ -83,7 +84,8 @@ export function OverviewTab({ record, summary, onOpenInvoice, onPayInvoice, onSh
   const activity = buildActivity(record);
   const shownActivity = activity.slice(0, ACTIVITY_LIMIT);
   const next = summary.nextAppointment;
-  const hasMedical = !!(patient.allergies || patient.medical_conditions || patient.current_medications);
+  // What the dentist must know; "None", "N/A" or "No allergies" count as nothing recorded (Details shows the text as typed).
+  const medical = medicalAlerts(patient);
   const emergency = [patient.emergency_contact_name, patient.emergency_contact_phone].filter(Boolean).join(', ');
   const address = [patient.address, patient.city].filter(Boolean).join(', ');
 
@@ -198,24 +200,24 @@ export function OverviewTab({ record, summary, onOpenInvoice, onPayInvoice, onSh
               Edit
             </Button>
           </div>
-          {hasMedical ? (
+          {medical.any ? (
             <dl className="mt-1 space-y-2 text-sm">
-              {patient.allergies && (
+              {medical.allergies && (
                 <div>
                   <dt className="text-muted-foreground">Allergies</dt>
-                  <dd className="break-words font-medium text-destructive">{patient.allergies}</dd>
+                  <dd className="break-words font-medium text-destructive">{medical.allergies}</dd>
                 </div>
               )}
-              {patient.medical_conditions && (
+              {medical.conditions && (
                 <div>
                   <dt className="text-muted-foreground">Conditions</dt>
-                  <dd className="break-words text-foreground">{patient.medical_conditions}</dd>
+                  <dd className="break-words text-foreground">{medical.conditions}</dd>
                 </div>
               )}
-              {patient.current_medications && (
+              {medical.medications && (
                 <div>
                   <dt className="text-muted-foreground">Medication</dt>
-                  <dd className="break-words text-foreground">{patient.current_medications}</dd>
+                  <dd className="break-words text-foreground">{medical.medications}</dd>
                 </div>
               )}
             </dl>

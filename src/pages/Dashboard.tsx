@@ -97,6 +97,68 @@ function useClock() {
   return now;
 }
 
+/**
+ * Keeps keyboard focus in Today's schedule when it would otherwise fall to the page: Done and No-show give way to the
+ * visit's new state, a booking fills the free time it was made from, a visit is deleted, or a panel opened from the
+ * list (the booking form) closes with nothing to hand focus back to. Focus goes back to what had it, else the same
+ * visit's row, else what now stands in that place in the list. It does nothing once focus is anywhere else, and a click
+ * on the page starts afresh, so it never pulls focus back from someone using the mouse.
+ */
+function useKeepFocusInList(section: HTMLElement | null) {
+  useEffect(() => {
+    // Panels, pickers and menus opened from the list render outside the page (in portals): working in them still
+    // counts as working in the list.
+    const page = document.getElementById('root');
+    if (!section || !page) return;
+    let last: { element: HTMLElement; visit: string | null; place: number } | null = null;
+
+    const onFocusIn = (event: FocusEvent) => {
+      const element = event.target;
+      if (element instanceof HTMLElement && section.contains(element)) {
+        const item = element.closest('li');
+        last = {
+          element,
+          visit: item?.dataset.appointmentId ?? null,
+          place: item?.parentElement ? Array.from(item.parentElement.children).indexOf(item) : 0,
+        };
+      } else if (element instanceof Node && page.contains(element)) {
+        last = null;
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && page.contains(event.target)) last = null;
+    };
+    const restore = () => {
+      const active = document.activeElement;
+      if (!last || (active && active !== document.body)) return;
+      const { element, visit, place } = last;
+      last = null;
+      if (element.isConnected) {
+        element.focus();
+        return;
+      }
+      const items = Array.from(section.querySelector('ul')?.children ?? []);
+      const control = (index: number) => items[index]?.querySelector<HTMLElement>('button, a[href]') ?? null;
+      let target = visit ? section.querySelector<HTMLElement>(`[data-appointment-id="${visit}"] > button`) : null;
+      for (let step = 0; !target && step < items.length; step++) target = control(place + step) ?? control(place - step);
+      // An empty day: its "Book one" button.
+      (target ?? section.querySelector<HTMLElement>('button'))?.focus();
+    };
+
+    const observer = new MutationObserver(restore);
+    observer.observe(section, { childList: true, subtree: true });
+    // A panel that closes takes the focus inside it away with it.
+    observer.observe(document.body, { childList: true });
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [section]);
+}
+
 type Entry =
   | { kind: 'visit'; appointment: Appointment }
   // `from` is null when the free time has already begun.
@@ -415,6 +477,9 @@ export default function Dashboard() {
     list.scrollTop = Math.max(0, anchor.offsetTop - (above ? above.offsetHeight / 2 : 0));
   }, [nextId, isLoading, todayAppointments.length]);
 
+  const [todaySection, setTodaySection] = useState<HTMLElement | null>(null);
+  useKeepFocusInList(todaySection);
+
   const actions = (
     <>
       <Button
@@ -512,7 +577,11 @@ export default function Dashboard() {
         {/* A fixed row on wide screens, so the schedule and the cards beside it always end on the same line. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:grid-rows-[26rem]">
           {/* One column below lg that never grows past the screen: long rows shorten their text instead. */}
-          <section className={cn(cardClass, 'flex h-[26rem] min-w-0 flex-col lg:col-span-2')} aria-labelledby="today-schedule">
+          <section
+            ref={setTodaySection}
+            className={cn(cardClass, 'flex h-[26rem] min-w-0 flex-col lg:col-span-2')}
+            aria-labelledby="today-schedule"
+          >
             <SectionTitle
               action={
                 <Link to="/appointments" className="inline-flex items-center text-sm font-medium text-primary hover:underline">

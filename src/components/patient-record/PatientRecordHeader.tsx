@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { ageInYears, formatDay, formatMoney, formatTime } from '@/lib/format';
+import { medicalAlerts } from '@/lib/medical';
 import { TERMS } from '@/lib/terms';
 import type { PatientRecordSummary } from '@/hooks/api/usePatientRecord';
 import type { Patient } from '@/types';
@@ -81,6 +82,8 @@ export function PatientRecordHeader({
   const initials = `${patient.first_name?.[0] ?? ''}${patient.last_name?.[0] ?? ''}`.toUpperCase() || '?';
   const age = ageInYears(patient.date_of_birth);
   const isArchived = patient.status === 'archived';
+  // "None", "N/A" or "No allergies" in the record raise no warning; the Details tab still shows what was typed.
+  const alerts = medicalAlerts(patient);
   const next = summary.nextAppointment;
 
   const facts = [patient.patient_number, [age != null ? `${age} years` : null, patient.gender].filter(Boolean).join(', ') || null].filter(Boolean);
@@ -190,14 +193,14 @@ export function PatientRecordHeader({
             Archived
           </Chip>
         )}
-        {patient.allergies && (
-          <Chip tone="danger" icon={AlertTriangle} title={patient.allergies}>
-            Allergy: {patient.allergies}
+        {alerts.allergies && (
+          <Chip tone="danger" icon={AlertTriangle} title={alerts.allergies}>
+            Allergy: {alerts.allergies}
           </Chip>
         )}
-        {patient.medical_conditions && (
-          <Chip tone="warning" title={patient.medical_conditions}>
-            {patient.medical_conditions}
+        {alerts.conditions && (
+          <Chip tone="warning" title={alerts.conditions}>
+            {alerts.conditions}
           </Chip>
         )}
         <Chip tone={summary.due > 0 ? 'danger' : 'success'}>{summary.due > 0 ? `${formatMoney(summary.due)} due` : 'No balance due'}</Chip>
