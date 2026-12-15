@@ -21,7 +21,9 @@ const toHHMM = (value: unknown) => {
   return s;
 };
 
-export function useAppointments() {
+/** `autoFetch: false` leaves the full list unloaded until `fetchAppointments` is called, for pages that only need the actions. */
+export function useAppointments(options?: { autoFetch?: boolean }) {
+  const autoFetch = options?.autoFetch ?? true;
   const { activeClinicId } = useTenant();
   // Remembered between visits: the schedule shows at once and refreshes quietly.
   const [appointments, setAppointments, fromCache] = useCachedState<Appointment[]>(activeClinicId ? `appointments:${activeClinicId}` : null, []);
@@ -29,10 +31,13 @@ export function useAppointments() {
   const [isLoading, setIsLoading] = useState(!fromCache);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const hasLoadedOnceRef = useRef(fromCache);
+  // Whether this page uses the full list. One that never loaded it (autoFetch off) is not reloaded after each change.
+  const listUsedRef = useRef(autoFetch);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
   const fetchAppointments = useCallback(async () => {
+    listUsedRef.current = true;
     try {
       if (!hasLoadedOnceRef.current) {
         setIsLoading(true);
@@ -75,6 +80,9 @@ export function useAppointments() {
           last_name: a.patient.last_name,
           phone: a.patient.phone,
           email: a.patient.email,
+          allergies: a.patient.allergies,
+          current_medications: a.patient.current_medications,
+          medical_conditions: a.patient.medical_conditions,
           status: a.patient.status as Patient['status'],
           registration_date: a.patient.registration_date,
           created_at: a.patient.created_at,
@@ -104,6 +112,10 @@ export function useAppointments() {
       setIsRefreshing(false);
     }
   }, [activeClinicId, toast]);
+
+  const reloadList = () => {
+    if (listUsedRef.current) void fetchAppointments();
+  };
 
   const createAppointment = async (appointmentData: {
     patient_id: string;
@@ -215,7 +227,7 @@ export function useAppointments() {
       }
 
       // Reload in the background: the change is already shown, and waiting made saving feel slow.
-      void fetchAppointments();
+      reloadList();
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       return { success: true, data: inserted };
     } catch (error: any) {
@@ -240,16 +252,23 @@ export function useAppointments() {
         }),
       );
 
-      const { error } = await supabase
+      // Asking for the changed row back shows whether anything was changed: an appointment deleted elsewhere
+      // comes back as an empty list, not as an error.
+      const { data: changed, error } = await supabase
         .from('appointments')
         .update({ status })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
 
-      if (error) {
+      if (error || !changed?.length) {
         if (prevStatus) {
           setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status: prevStatus as AppointmentStatus } : a)));
         }
-        throw error;
+        if (error) throw error;
+        // Reload, so the schedule shows what is really there.
+        reloadList();
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+        return { success: false, error: 'This appointment was not found. It may have been deleted already.' };
       }
 
       // If this appointment completion converts a temporary patient (lead), promote them to active.
@@ -287,7 +306,7 @@ export function useAppointments() {
       }
 
       // Reload in the background: the change is already shown, and waiting made saving feel slow.
-      void fetchAppointments();
+      reloadList();
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       return { success: true };
     } catch (error: any) {
@@ -307,7 +326,7 @@ export function useAppointments() {
       // Show the new time straight away; the reload below confirms it.
       setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, ...next } : a)));
       // Reload in the background: the change is already shown, and waiting made saving feel slow.
-      void fetchAppointments();
+      reloadList();
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['patient-record'] });
       return { success: true };
@@ -327,11 +346,11 @@ export function useAppointments() {
       if (error) throw error;
       if (!data?.length) {
         // Most likely deleted on another screen: reload, so the schedule shows what is really there.
-        void fetchAppointments();
+        reloadList();
         return { success: false, error: 'This appointment was not found. It may have been deleted already.' };
       }
       setAppointments((prev) => prev.filter((a) => a.id !== id));
-      void fetchAppointments();
+      reloadList();
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['patient-record'] });
       return { success: true };
@@ -342,8 +361,9 @@ export function useAppointments() {
   };
 
   useEffect(() => {
+    if (!autoFetch) return;
     fetchAppointments();
-  }, [fetchAppointments]);
+  }, [autoFetch, fetchAppointments]);
 
   return {
     appointments,

@@ -31,6 +31,64 @@ export type DashboardUnpaidInvoice = {
   patient_name: string;
 };
 
+/** What the Today card shows beside a patient who has a visit today. */
+export type TodayPatient = {
+  /** Unpaid balance across this patient's bills, void bills left out. */
+  owed: number;
+  /** A bill dated today exists for this patient. */
+  billedToday: boolean;
+  /** No earlier visit (cancelled and missed ones aside) and no earlier bill. */
+  firstVisit: boolean;
+};
+
+const NO_PATIENTS: Record<string, TodayPatient> = {};
+
+/**
+ * Looks up what is owed, billed and seen before for today's patients. A failure only hides these details.
+ * The money comes only from unpaid bills and today's bills, so it stays exact however long a patient's history gets
+ * (the API returns at most 1,000 rows a request).
+ */
+async function fetchTodayPatients(clinicId: string, today: string, patientIds: string[]): Promise<Record<string, TodayPatient>> {
+  if (patientIds.length === 0) return NO_PATIENTS;
+  try {
+    const [money, billedBefore, seenBefore] = await Promise.all([
+      supabase
+        .from('invoices')
+        .select('patient_id, balance, invoice_date')
+        .eq('clinic_id', clinicId)
+        .eq('is_void', false)
+        .in('patient_id', patientIds)
+        .or(`balance.gt.0,invoice_date.eq.${today}`),
+      supabase.from('invoices').select('patient_id').eq('clinic_id', clinicId).eq('is_void', false).in('patient_id', patientIds).lt('invoice_date', today),
+      supabase
+        .from('appointments')
+        .select('patient_id')
+        .eq('clinic_id', clinicId)
+        .in('patient_id', patientIds)
+        .lt('appointment_date', today)
+        .not('status', 'in', '(cancelled,no_show)'),
+    ]);
+    if (money.error) throw money.error;
+    if (billedBefore.error) throw billedBefore.error;
+    if (seenBefore.error) throw seenBefore.error;
+    const info: Record<string, TodayPatient> = {};
+    for (const id of patientIds) info[id] = { owed: 0, billedToday: false, firstVisit: true };
+    for (const bill of money.data || []) {
+      const entry = info[bill.patient_id];
+      if (!entry) continue;
+      entry.owed += Math.max(0, Number(bill.balance) || 0);
+      if (bill.invoice_date === today) entry.billedToday = true;
+    }
+    for (const row of [...(billedBefore.data || []), ...(seenBefore.data || [])]) {
+      if (info[row.patient_id]) info[row.patient_id].firstVisit = false;
+    }
+    return info;
+  } catch (error) {
+    logger.error("Error fetching details of today's patients:", error);
+    return NO_PATIENTS;
+  }
+}
+
 export function useDashboard() {
   const defaultStats: DashboardStats = {
     today: {
@@ -73,6 +131,7 @@ export function useDashboard() {
           },
           todayByMethod: {} as Record<string, number>,
           unpaidInvoices: [] as DashboardUnpaidInvoice[],
+          todayPatients: NO_PATIENTS,
         };
       }
 
@@ -83,6 +142,22 @@ export function useDashboard() {
       const startOfAllTime = formatLocalDate(new Date(now.getFullYear() - 4, 0, 1));
 
       // Parallel fetch all dashboard data
+      // Today's appointments with patient info. One request shared by two waits: the patient lookups need its ids.
+      const appointmentsRequest = Promise.resolve(
+        supabase
+          .from('appointments')
+          .select(`
+            *,
+            patient:patients(*)
+          `)
+          .eq('clinic_id', activeClinicId)
+          .eq('appointment_date', today)
+          .order('start_time'),
+      );
+      const patientsRequest = appointmentsRequest.then(({ data }) =>
+        fetchTodayPatients(activeClinicId, today, [...new Set((data || []).map((a) => a.patient_id as string).filter(Boolean))]),
+      );
+
       const [
         appointmentsResult,
         newPatientsResult,
@@ -97,17 +172,9 @@ export function useDashboard() {
         monthPaymentsTrendResult,
         allTimePaymentsResult,
         unpaidListResult,
+        todayPatients,
       ] = await Promise.all([
-        // Today's appointments with patient info
-        supabase
-          .from('appointments')
-          .select(`
-            *,
-            patient:patients(*)
-          `)
-          .eq('clinic_id', activeClinicId)
-          .eq('appointment_date', today)
-          .order('start_time'),
+        appointmentsRequest,
         
         // New patients today
         supabase
@@ -211,6 +278,8 @@ export function useDashboard() {
           .neq('patients.status', 'archived')
           .order('invoice_date', { ascending: true })
           .limit(6),
+
+        patientsRequest,
       ]);
 
       // Process appointments data
@@ -235,6 +304,9 @@ export function useDashboard() {
           first_name: a.patient.first_name,
           last_name: a.patient.last_name,
           phone: a.patient.phone,
+          allergies: a.patient.allergies,
+          current_medications: a.patient.current_medications,
+          medical_conditions: a.patient.medical_conditions,
           status: a.patient.status,
           registration_date: a.patient.registration_date,
           created_at: a.patient.created_at,
@@ -389,6 +461,7 @@ export function useDashboard() {
         },
         todayByMethod,
         unpaidInvoices,
+        todayPatients,
       };
     } catch (error: any) {
       logger.error('Error fetching dashboard data:', error);
@@ -415,10 +488,21 @@ export function useDashboard() {
     placeholderData: (prev) => prev,
     refetchOnMount: 'always',
     staleTime: 0,
+    // The Today page often stays open all day on the front desk: reload every minute while it is on screen
+    // (the timer pauses while the tab is hidden), and on coming back to the tab, so bookings made elsewhere show up.
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 
+  // Only a refresh someone asked for spins the button; the minute-by-minute reloads stay quiet.
+  const [isManualRefresh, setIsManualRefresh] = useState(false);
   const handleRefresh = useCallback(async () => {
-    await query.refetch();
+    setIsManualRefresh(true);
+    try {
+      await query.refetch();
+    } finally {
+      setIsManualRefresh(false);
+    }
   }, [query]);
 
   return {
@@ -428,8 +512,9 @@ export function useDashboard() {
     revenueSeries: query.data?.revenueSeries ?? { week: [], month: [], year: [], allTime: [] },
     todayByMethod: query.data?.todayByMethod ?? {},
     unpaidInvoices: query.data?.unpaidInvoices ?? [],
+    todayPatients: query.data?.todayPatients ?? NO_PATIENTS,
     isLoading: query.isLoading && !query.data,
-    isRefreshing: query.isFetching && !!query.data,
+    isRefreshing: isManualRefresh,
     lastUpdated,
     refresh: handleRefresh,
   };

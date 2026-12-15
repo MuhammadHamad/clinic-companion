@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, Check, CheckCheck, Loader2, MessageCircle, Trash2, Undo2, UserX, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, CheckCheck, Loader2, MessageCircle, Trash2, Undo2, UserX, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { AppointmentStatusBadge } from '@/components/patient-record/status';
 import { useToast } from '@/hooks';
 import { formatDay, formatTime } from '@/lib/format';
+import { medicalAlerts } from '@/lib/medical';
 import { toWhatsAppNumber } from '@/lib/phone';
 import type { Appointment, AppointmentStatus, Patient } from '@/types';
 import { DURATIONS, HALF_HOURS, addMinutes, findClash, isFuture, isoDay, toMinutes } from './helpers';
@@ -86,6 +87,7 @@ export function AppointmentSheet({ appointment, patient, onOpenChange, appointme
   const unmarked = isOpenStatus && endedAlready;
   const started = !isFuture(appointment.appointment_date, appointment.start_time);
   const phone = patient?.phone || appointment.patient?.phone;
+  const alerts = medicalAlerts(patient ?? appointment.patient);
 
   const setStatus = async (status: AppointmentStatus) => {
     if (busyRef.current) return;
@@ -192,6 +194,33 @@ export function AppointmentSheet({ appointment, patient, onOpenChange, appointme
             <AppointmentStatusBadge status={appointment.status} unmarked={unmarked} />
             <span className="text-sm text-muted-foreground">{appointment.appointment_type}</span>
           </div>
+
+          {alerts.any && (
+            <div className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              <p className="flex items-center gap-1.5 font-semibold text-destructive">
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Medical alert
+              </p>
+              {alerts.allergies && (
+                <p className="whitespace-pre-line break-words text-foreground">
+                  <span className="text-muted-foreground">Allergies: </span>
+                  {alerts.allergies}
+                </p>
+              )}
+              {alerts.conditions && (
+                <p className="whitespace-pre-line break-words text-foreground">
+                  <span className="text-muted-foreground">Conditions: </span>
+                  {alerts.conditions}
+                </p>
+              )}
+              {alerts.medications && (
+                <p className="whitespace-pre-line break-words text-foreground">
+                  <span className="text-muted-foreground">Medicines: </span>
+                  {alerts.medications}
+                </p>
+              )}
+            </div>
+          )}
 
           <dl className="space-y-2 rounded-lg border border-border p-3 text-sm">
             {appointment.reason_for_visit && (

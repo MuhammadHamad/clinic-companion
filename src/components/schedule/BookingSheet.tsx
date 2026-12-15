@@ -80,9 +80,12 @@ export function BookingSheet({
   const [tempOpen, setTempOpen] = useState(false);
   const [temp, setTemp] = useState({ first_name: '', last_name: '', phone: '' });
   const [isAddingTemp, setIsAddingTemp] = useState(false);
+  // Counts openings, so each one gets a fresh time picker (see the picker below).
+  const [opening, setOpening] = useState(0);
 
   useEffect(() => {
     if (!open) return;
+    setOpening((n) => n + 1);
     setPatientId(start.patientId || '');
     // Late in the evening today has no bookable time left: start on tomorrow instead.
     const todayIso = isoDay(new Date());
@@ -396,7 +399,10 @@ export function BookingSheet({
 
           <div className="space-y-1.5">
             <Label htmlFor={`${ids}-time`}>Start time</Label>
+            {/* Radix's hidden form <select> drops a preset time whose option first appears in the same render, as it
+                does while the day's free times are still loading. A picker made fresh on each opening starts with it. */}
             <Select
+              key={opening}
               value={time}
               onValueChange={(v) => {
                 setTime(v);
